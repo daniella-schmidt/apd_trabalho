@@ -38,7 +38,6 @@ erDiagram
   MOVIES }o--o{ GENRES : "movie_genres"
   MOVIES ||--o{ ACTIVITIES : referencia
 ```
-> **Nota sobre o MER:** `movies.id` é o id do TMDB (cópia local para consulta sem depender da API). A tabela `ratings` não possui mais a restrição `unique(user_id, movie_id)`, permitindo múltiplos logs (rewatches) para o mesmo filme. `watchlist` e `list_items` têm chaves compostas. `audit_logs` guarda ações administrativas, logins falhos e erros não tratados.
 
 ## Executando (VS Code)
 Pré-requisitos: Python 3.10+, Node 20+, Docker (opcional). Chave TMDB: crie conta em themoviedb.org, depois Configurações > API, e copie a *API Key (v3)*.
