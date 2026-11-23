@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 from flask import Blueprint, jsonify, request, current_app
-from ..models import db, Movie, Genre, Rating, Watchlist, Like
+from ..models import db, Movie, Genre, Rating, Watchlist, Like, Watched
 from ..security import optional_user
 from ..services import tmdb
 from ..services.tmdb import TMDBError
@@ -73,9 +73,10 @@ def detail(mid):
         # Pega a avaliação mais recente do diário
         r = Rating.query.filter_by(user_id=u.id, movie_id=mid).order_by(Rating.watched_at.desc()).first()
         out["user"] = {
-            "rating": r.score if r else None, 
+           "rating": r.score if r else None,
             "review": r.review if r else "",
             "watchlist": db.session.get(Watchlist, (u.id, mid)) is not None,
-            "liked": db.session.get(Like, (u.id, mid)) is not None # NOVO: Curtida
+            "liked": db.session.get(Like, (u.id, mid)) is not None,
+            "watched": bool(r) or db.session.get(Watched, (u.id, mid)) is not None,
         }
     return jsonify(out)

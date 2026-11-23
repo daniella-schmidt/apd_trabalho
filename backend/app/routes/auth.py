@@ -6,6 +6,13 @@ from ..security import hash_pw, check_pw, make_token
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
 
+def _meta(username=""):
+    """Formato lido pelo painel admin: user=...|ip=...|ua=..."""
+    ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.remote_addr or ""
+    clean = lambda s, n: s.replace("|", "/").replace("\n", " ")[:n]
+    return f"user={clean(username, 40)}|ip={clean(ip, 45)}|ua={clean(request.headers.get('User-Agent', ''), 150)}"
+
+
 @bp.post("/register")
 def register():
     """Cria uma conta de usuário."""
@@ -16,17 +23,21 @@ def register():
     db.session.add(u)
     db.session.flush()
     db.session.add(Activity(user_id=u.id, kind="joined"))
+    db.session.add(AuditLog(actor_id=u.id, action="auth.register", detail=_meta(u.username)))
     db.session.commit()
     return jsonify(token=make_token(u), user=u.to_dict()), 201
 
 
 @bp.post("/login")
 def login():
-    """Autentica e devolve um token JWT."""
+    """Autentica e devolve um token JWT (registra sucesso e falha)."""
     d = Login(**(request.get_json(silent=True) or {}))
     u = User.query.filter_by(username=d.username).first()
     if not u or not u.active or not check_pw(u.password_hash, d.password):
-        db.session.add(AuditLog(action="auth.login_failed", detail=d.username[:60]))
+        db.session.add(AuditLog(actor_id=u.id if u else None, action="auth.login_failed",
+                                detail=_meta(d.username)))
         db.session.commit()
         return jsonify(error="Credenciais inválidas"), 401
+    db.session.add(AuditLog(actor_id=u.id, action="auth.login_ok", detail=_meta(u.username)))
+    db.session.commit()
     return jsonify(token=make_token(u), user=u.to_dict())

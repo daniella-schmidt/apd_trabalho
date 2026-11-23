@@ -13,7 +13,10 @@ class Login(BaseModel):
 class RatingIn(BaseModel):
     score: float = Field(ge=0.5, le=5)
     review: Optional[str] = Field(default="", max_length=2000)
+    liked: Optional[bool] = None
 
+class FavoritesIn(BaseModel):
+    movie_ids: list[int] = Field(default_factory=list, max_length=4)
 class ProfileIn(BaseModel):
     bio: Optional[str] = Field(default="", max_length=300)
     avatar_url: Optional[str] = Field(default="", max_length=500)

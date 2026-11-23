@@ -130,3 +130,16 @@ class AuditLog(db.Model):
     def to_dict(self):
         return dict(id=self.id, actor_id=self.actor_id, action=self.action, detail=self.detail,
                     created_at=self.created_at.isoformat())
+        
+class Watched(db.Model):
+    __tablename__ = "watched"
+    user_id = db.Column(db.ForeignKey("users.id"), primary_key=True)
+    movie_id = db.Column(db.ForeignKey("movies.id"), primary_key=True)
+    created_at = db.Column(db.DateTime, default=now)
+
+class Favorite(db.Model):
+    __tablename__ = "favorites"
+    user_id = db.Column(db.ForeignKey("users.id"), primary_key=True)
+    movie_id = db.Column(db.ForeignKey("movies.id"), primary_key=True)
+    position = db.Column(db.Integer, default=0)
+    movie = db.relationship("Movie")

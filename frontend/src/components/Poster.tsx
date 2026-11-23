@@ -13,6 +13,6 @@ export default function Poster({ m, score }: { m: any; score?: number }) {
 export const Row = ({ title, items, more }: { title: string; items: any[]; more?: any }) => (
   <section className="block">
     <h2 className="sec">{title}{more}</h2>
-    {items.length ? <div className="grid">{items.map((m) => <Poster key={m.id} m={m} score={m.score} />)}</div> : <p className="muted">Nada por aqui ainda.</p>}
+    {items.length ? <div className="grid">{items.map((m) => <Poster key={m.log_id ?? m.id} m={m} score={m.score} />)}</div> : <p className="muted">Nada por aqui ainda.</p>}
   </section>
 );
