@@ -4,16 +4,7 @@
 
 Atividade de Sistemas Distribuídos. Desenvolvido para o **VS Code**.
 
-## Novas Funcionalidades (Estilo Letterboxd)
-Recentemente, o projeto foi expandido para incluir recursos avançados de interação social e registro de filmes:
-- **Interface Imersiva:** Layout inspirado no Letterboxd, com backdrop dinâmico, pôsteres em destaque e abas de navegação no perfil.
-- **Avaliação Interativa:** Sistema de "pintar" estrelas com suporte a meia estrela (0.5 a 5.0) diretamente na página do filme.
-- **Diário de Rewatches:** O sistema agora permite registrar múltiplas avaliações para o mesmo filme em datas diferentes, funcionando como um diário real.
-- **Feed de Atividades:** Linha do tempo (Timeline) no perfil que exibe o horário exato, data, filme e a review escrita.
-- **Sistema de Likes:** Botão de curtir (coração) funcional e persistente no banco de dados.
-- **Perfil Editável:** Usuários podem alterar nome, bio e adicionar uma URL de avatar personalizado a qualquer momento.
-
-## Tecnologias e justificativas
+## Tecnologias Utilizadas
 - **Backend: Flask + SQLAlchemy + Pydantic + PyJWT.** Flask é leve e explícito (blueprints, serviços), diferente do FastAPI do roteiro; Pydantic valida entradas; JWT dá autenticação sem estado entre processos.
 - **Frontend: React + TypeScript + Vite, CSS próprio.** SPA independente; CSS manual permite reproduzir o visual (fundo `#14181c`, pôsteres 2:3, cabeçalhos em caixa alta, pontos laranja/verde/azul).
 - **Banco: PostgreSQL** (SQLite em testes). **Sem Redis:** o cache é feito em memória (TTL 10 min) e em banco (filmes sincronizados por 7 dias), suficiente para este porte.
