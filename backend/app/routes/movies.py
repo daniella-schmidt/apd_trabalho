@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 from flask import Blueprint, jsonify, request, current_app
-from ..models import db, Movie, Genre, Rating, Watchlist
+from ..models import db, Movie, Genre, Rating, Watchlist, Like
 from ..security import optional_user
 from ..services import tmdb
 from ..services.tmdb import TMDBError
@@ -8,7 +8,6 @@ from ..services.tmdb import TMDBError
 bp = Blueprint("movies", __name__, url_prefix="/api/movies")
 LISTS = {"trending": "/trending/movie/week", "popular": "/movie/popular",
          "top_rated": "/movie/top_rated", "now_playing": "/movie/now_playing"}
-
 
 @bp.get("/home")
 def home():
@@ -23,12 +22,10 @@ def home():
         data["degraded"] = True
     return jsonify(data)
 
-
 @bp.get("/genres")
 def genres():
     """Gêneros disponíveis."""
     return jsonify([{"id": g.id, "name": g.name} for g in Genre.query.order_by(Genre.name)])
-
 
 @bp.get("/")
 def search():
@@ -59,7 +56,6 @@ def search():
         qs = qs.order_by(Movie.vote.desc() if sort == "rating" else Movie.title)
         return jsonify(results=[m.summary() for m in qs.limit(40)], degraded=True)
 
-
 @bp.get("/<int:mid>")
 def detail(mid):
     """Detalhes do filme (local primeiro; sincroniza com TMDB se ausente/antigo)."""
@@ -70,10 +66,16 @@ def detail(mid):
         except TMDBError:
             if not m:
                 raise
+    
     out = m.to_dict()
     u = optional_user()
     if u:
-        r = Rating.query.filter_by(user_id=u.id, movie_id=mid).first()
-        out["user"] = {"rating": r.score if r else None, "review": r.review if r else "",
-                       "watchlist": db.session.get(Watchlist, (u.id, mid)) is not None}
+        # Pega a avaliação mais recente do diário
+        r = Rating.query.filter_by(user_id=u.id, movie_id=mid).order_by(Rating.watched_at.desc()).first()
+        out["user"] = {
+            "rating": r.score if r else None, 
+            "review": r.review if r else "",
+            "watchlist": db.session.get(Watchlist, (u.id, mid)) is not None,
+            "liked": db.session.get(Like, (u.id, mid)) is not None # NOVO: Curtida
+        }
     return jsonify(out)

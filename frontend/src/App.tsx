@@ -41,7 +41,7 @@ export default function App() {
             </Routes>
           </main>
           <footer className="wrap foot">
-            Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. Dados e imagens de filmes: The Movie Database (themoviedb.org). Projeto acadêmico, sem vínculo com o Letterboxd.
+            Este é um projeto de estudo desenvolvido por Daniella V. Schmidt & Yuliangel Herrera para a disciplina de Aplicações Distribuidas - UNOESC campus Videra
           </footer>
         </>
       } />

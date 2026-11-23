@@ -11,10 +11,8 @@ movie_genres = db.Table(
     db.Column("movie_id", db.ForeignKey("movies.id"), primary_key=True),
     db.Column("genre_id", db.ForeignKey("genres.id"), primary_key=True))
 
-
 def img(path, size):
     return f"{IMG}{size}{path}" if path else None
-
 
 class User(db.Model):
     __tablename__ = "users"
@@ -25,22 +23,22 @@ class User(db.Model):
     role = db.Column(db.String(10), default="user", nullable=False)
     active = db.Column(db.Boolean, default=True, nullable=False)
     bio = db.Column(db.String(300), default="")
+    avatar_url = db.Column(db.String(500), default="") # NOVO: Avatar
     created_at = db.Column(db.DateTime, default=now)
 
     def to_dict(self):
         return dict(id=self.id, username=self.username, email=self.email, role=self.role,
-                    active=self.active, bio=self.bio, created_at=self.created_at.isoformat())
-
+                    active=self.active, bio=self.bio, avatar_url=self.avatar_url, 
+                    created_at=self.created_at.isoformat())
 
 class Genre(db.Model):
     __tablename__ = "genres"
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(50), nullable=False)
 
-
 class Movie(db.Model):
     __tablename__ = "movies"
-    id = db.Column(db.Integer, primary_key=True)  # id do TMDB
+    id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(300), nullable=False)
     original_title = db.Column(db.String(300))
     overview = db.Column(db.Text, default="")
@@ -66,18 +64,23 @@ class Movie(db.Model):
                  cast=json.loads(self.cast_json or "[]"))
         return d
 
-
 class Rating(db.Model):
     __tablename__ = "ratings"
-    __table_args__ = (db.UniqueConstraint("user_id", "movie_id"),)
+    # Removemos o UniqueConstraint para permitir múltiplos logs (rewatches) no diário
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.ForeignKey("users.id"), nullable=False)
     movie_id = db.Column(db.ForeignKey("movies.id"), nullable=False)
     score = db.Column(db.Float, nullable=False)
     review = db.Column(db.Text, default="")
+    liked = db.Column(db.Boolean, default=False) # NOVO: Curtir a review
     watched_at = db.Column(db.DateTime, default=now)
     movie = db.relationship("Movie")
 
+class Like(db.Model):
+    __tablename__ = "likes"
+    user_id = db.Column(db.ForeignKey("users.id"), primary_key=True)
+    movie_id = db.Column(db.ForeignKey("movies.id"), primary_key=True)
+    created_at = db.Column(db.DateTime, default=now)
 
 class Watchlist(db.Model):
     __tablename__ = "watchlist"
@@ -85,7 +88,6 @@ class Watchlist(db.Model):
     movie_id = db.Column(db.ForeignKey("movies.id"), primary_key=True)
     added_at = db.Column(db.DateTime, default=now)
     movie = db.relationship("Movie")
-
 
 class MovieList(db.Model):
     __tablename__ = "lists"
@@ -96,14 +98,12 @@ class MovieList(db.Model):
     created_at = db.Column(db.DateTime, default=now)
     items = db.relationship("ListItem", cascade="all, delete-orphan")
 
-
 class ListItem(db.Model):
     __tablename__ = "list_items"
     list_id = db.Column(db.ForeignKey("lists.id"), primary_key=True)
     movie_id = db.Column(db.ForeignKey("movies.id"), primary_key=True)
     position = db.Column(db.Integer, default=0)
     movie = db.relationship("Movie")
-
 
 class Activity(db.Model):
     __tablename__ = "activities"
@@ -118,7 +118,6 @@ class Activity(db.Model):
     def to_dict(self):
         return dict(id=self.id, kind=self.kind, user=self.user.username, created_at=self.created_at.isoformat(),
                     movie=self.movie.summary() if self.movie else None)
-
 
 class AuditLog(db.Model):
     __tablename__ = "audit_logs"
