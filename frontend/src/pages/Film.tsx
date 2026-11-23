@@ -36,15 +36,15 @@ export default function Film() {
         
         <div className="main-col">
           <h1 className="title">{m.title} <small>{m.year}</small></h1>
-          <p className="muted" style={{marginBottom: '20px'}}>Directed by <a href="#" style={{color: '#fff'}}>{m.director || "Unknown"}</a></p>
+          <p className="muted director">Directed by <a href="#">{m.director || "Unknown"}</a></p>
           <p className="over">{m.overview || "Sinopse indisponível."}</p>
-          <p className="muted" style={{marginTop: '20px'}}>{m.genres?.join(", ")} {m.vote ? ` • TMDB ${m.vote}` : ""}</p>
+          <p className="muted genres">{m.genres?.join(", ")} {m.vote ? ` • TMDB ${m.vote}` : ""}</p>
         </div>
 
         <div className="actions-col">
           <div className="action-buttons">
              <button className="action-btn">
-                <span style={{fontSize: '20px', lineHeight: 1}}>👁️</span> 
+                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg> 
                 {m.user?.rating ? 'Reviewed' : 'Review'}
              </button>
              
@@ -53,12 +53,12 @@ export default function Film() {
                className={`action-btn ${m.user?.liked ? 'active' : ''}`} 
                onClick={() => run(api(`/me/movies/${m.id}/like`, { method: m.user?.liked ? "DELETE" : "PUT" }), m.user?.liked ? "Descurtido" : "Curtido")}
              >
-                <span style={{fontSize: '20px', lineHeight: 1, color: m.user?.liked ? '#ff8000' : '#9ab'}}>♥</span> 
+                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5C19 15.6 12 20 12 20z"/></svg> 
                 {m.user?.liked ? 'Liked' : 'Like'}
              </button>
              
-             <button className="action-btn" onClick={() => run(api(`/me/movies/${m.id}/watchlist`, { method: m.user?.watchlist ? "DELETE" : "PUT" }), m.user?.watchlist ? "Removido" : "Adicionado")}>
-                <span style={{fontSize: '20px', lineHeight: 1, color: m.user?.watchlist ? '#40bcf4' : '#9ab'}}>🕒</span> 
+             <button className={`action-btn ${m.user?.watchlist ? 'active watch' : ''}`} onClick={() => run(api(`/me/movies/${m.id}/watchlist`, { method: m.user?.watchlist ? "DELETE" : "PUT" }), m.user?.watchlist ? "Removido" : "Adicionado")}>
+                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 
                 Watchlist
              </button>
           </div>
@@ -74,9 +74,9 @@ export default function Film() {
                  {lists.length > 0 && <select value="" onChange={(e) => e.target.value && run(api(`/me/lists/${e.target.value}/items`, { method: "POST", body: { movie_id: m.id } }), "Adicionado")}>
                     <option value="">Add to list...</option>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                  </select>}
-                 {msg && <p className="muted" style={{fontSize: '12px'}}>{msg}</p>}
+                 {msg && <p className="muted small">{msg}</p>}
               </div>
-            ) : <p className="muted" style={{fontSize: '13px', marginTop: '10px'}}><Link to="/login" style={{color: '#fff'}}>Sign in</Link> to rate</p>}
+            ) : <p className="muted signin"><Link to="/login">Sign in</Link> to rate</p>}
           </div>
         </div>
       </div>

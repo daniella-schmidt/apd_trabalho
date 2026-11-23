@@ -67,7 +67,7 @@ export default function Profile() {
                {isEditing ? "Cancel" : "Edit Profile"}
              </button>
            </h1>
-           <p className="muted" style={{margin: '4px 0'}}>{me.bio || "Sem bio ainda."}</p>
+           <p className="muted bio">{me.bio || "Sem bio ainda."}</p>
         </div>
         
         <div className="profile-stats">
@@ -80,7 +80,7 @@ export default function Profile() {
         <form className="edit-profile-form" onSubmit={handleSaveProfile}>
           <div className="form-row">
              <img src={editAvatar || DEFAULT_AVATAR} alt="Preview" className="avatar-preview" />
-             <div style={{flex: 1}}>
+             <div className="grow">
                 <label>Avatar URL</label>
                 <input type="url" placeholder="https://..." value={editAvatar} onChange={e => setEditAvatar(e.target.value)} />
              </div>
@@ -166,7 +166,7 @@ export default function Profile() {
                     </div>
                   </li>
                 ))}
-                {ratings.length === 0 && <li><span className="muted" style={{fontSize: '13px'}}>Nenhum registro no diário.</span></li>}
+                {ratings.length === 0 && <li><span className="muted small">Nenhum registro no diário.</span></li>}
              </ul>
           </div>
         </div>
