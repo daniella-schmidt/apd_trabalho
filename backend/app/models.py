@@ -1,0 +1,133 @@
+import json
+from datetime import datetime
+from flask_sqlalchemy import SQLAlchemy
+
+db = SQLAlchemy()
+IMG = "https://image.tmdb.org/t/p/"
+now = datetime.utcnow
+
+movie_genres = db.Table(
+    "movie_genres",
+    db.Column("movie_id", db.ForeignKey("movies.id"), primary_key=True),
+    db.Column("genre_id", db.ForeignKey("genres.id"), primary_key=True))
+
+
+def img(path, size):
+    return f"{IMG}{size}{path}" if path else None
+
+
+class User(db.Model):
+    __tablename__ = "users"
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(30), unique=True, nullable=False)
+    email = db.Column(db.String(120), unique=True, nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+    role = db.Column(db.String(10), default="user", nullable=False)
+    active = db.Column(db.Boolean, default=True, nullable=False)
+    bio = db.Column(db.String(300), default="")
+    created_at = db.Column(db.DateTime, default=now)
+
+    def to_dict(self):
+        return dict(id=self.id, username=self.username, email=self.email, role=self.role,
+                    active=self.active, bio=self.bio, created_at=self.created_at.isoformat())
+
+
+class Genre(db.Model):
+    __tablename__ = "genres"
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), nullable=False)
+
+
+class Movie(db.Model):
+    __tablename__ = "movies"
+    id = db.Column(db.Integer, primary_key=True)  # id do TMDB
+    title = db.Column(db.String(300), nullable=False)
+    original_title = db.Column(db.String(300))
+    overview = db.Column(db.Text, default="")
+    poster_path = db.Column(db.String(100))
+    backdrop_path = db.Column(db.String(100))
+    release_date = db.Column(db.String(10))
+    runtime = db.Column(db.Integer)
+    vote = db.Column(db.Float, default=0)
+    director = db.Column(db.String(200))
+    cast_json = db.Column(db.Text, default="[]")
+    fetched_at = db.Column(db.DateTime)
+    genres = db.relationship("Genre", secondary=movie_genres)
+
+    def summary(self):
+        return dict(id=self.id, title=self.title, poster=img(self.poster_path, "w342"),
+                    year=(self.release_date or "")[:4], vote=round(self.vote or 0, 1))
+
+    def to_dict(self):
+        d = self.summary()
+        d.update(original_title=self.original_title, overview=self.overview,
+                 backdrop=img(self.backdrop_path, "w1280"), runtime=self.runtime,
+                 director=self.director, genres=[g.name for g in self.genres],
+                 cast=json.loads(self.cast_json or "[]"))
+        return d
+
+
+class Rating(db.Model):
+    __tablename__ = "ratings"
+    __table_args__ = (db.UniqueConstraint("user_id", "movie_id"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.ForeignKey("users.id"), nullable=False)
+    movie_id = db.Column(db.ForeignKey("movies.id"), nullable=False)
+    score = db.Column(db.Float, nullable=False)
+    review = db.Column(db.Text, default="")
+    watched_at = db.Column(db.DateTime, default=now)
+    movie = db.relationship("Movie")
+
+
+class Watchlist(db.Model):
+    __tablename__ = "watchlist"
+    user_id = db.Column(db.ForeignKey("users.id"), primary_key=True)
+    movie_id = db.Column(db.ForeignKey("movies.id"), primary_key=True)
+    added_at = db.Column(db.DateTime, default=now)
+    movie = db.relationship("Movie")
+
+
+class MovieList(db.Model):
+    __tablename__ = "lists"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.ForeignKey("users.id"), nullable=False)
+    name = db.Column(db.String(100), nullable=False)
+    description = db.Column(db.String(300), default="")
+    created_at = db.Column(db.DateTime, default=now)
+    items = db.relationship("ListItem", cascade="all, delete-orphan")
+
+
+class ListItem(db.Model):
+    __tablename__ = "list_items"
+    list_id = db.Column(db.ForeignKey("lists.id"), primary_key=True)
+    movie_id = db.Column(db.ForeignKey("movies.id"), primary_key=True)
+    position = db.Column(db.Integer, default=0)
+    movie = db.relationship("Movie")
+
+
+class Activity(db.Model):
+    __tablename__ = "activities"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.ForeignKey("users.id"), nullable=False)
+    kind = db.Column(db.String(30), nullable=False)
+    movie_id = db.Column(db.ForeignKey("movies.id"))
+    created_at = db.Column(db.DateTime, default=now)
+    movie = db.relationship("Movie")
+    user = db.relationship("User")
+
+    def to_dict(self):
+        return dict(id=self.id, kind=self.kind, user=self.user.username, created_at=self.created_at.isoformat(),
+                    movie=self.movie.summary() if self.movie else None)
+
+
+class AuditLog(db.Model):
+    __tablename__ = "audit_logs"
+    id = db.Column(db.Integer, primary_key=True)
+    actor_id = db.Column(db.ForeignKey("users.id"))
+    action = db.Column(db.String(60), nullable=False)
+    detail = db.Column(db.String(500), default="")
+    created_at = db.Column(db.DateTime, default=now)
+
+    def to_dict(self):
+        return dict(id=self.id, actor_id=self.actor_id, action=self.action, detail=self.detail,
+                    created_at=self.created_at.isoformat())

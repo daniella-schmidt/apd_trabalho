@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: cinelog, POSTGRES_PASSWORD: cinelog, POSTGRES_DB: cinelog }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U cinelog"], interval: 3s, retries: 10 }
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://cinelog:cinelog@db:5432/cinelog
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-me}
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      CORS_ORIGINS: http://localhost:5173
+      DEBUG: "0"
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["5000:5000"]
+  frontend:
+    build: ./frontend
+    environment: { API_URL: "http://backend:5000" }
+    depends_on: [backend]
+    ports: ["5173:5173"]
+volumes: { pgdata: {} }

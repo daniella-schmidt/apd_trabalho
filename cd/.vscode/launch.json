@@ -1,0 +1,2 @@
+{ "version": "0.2.0", "configurations": [
+  { "name": "Backend (Django)", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/backend/manage.py", "args": ["runserver", "5000"], "cwd": "${workspaceFolder}/backend" } ] }
