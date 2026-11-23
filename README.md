@@ -87,10 +87,3 @@ Credenciais de demonstração: `admin / admin12345` (painel em /admin) e `demo /
 
 ## Créditos
 Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. Dados e imagens: The Movie Database (https://www.themoviedb.org). Projeto acadêmico, sem vínculo oficial com o Letterboxd.
-```
-
-### O que foi melhorado no README:
-1. **Seção de Novas Funcionalidades:** Criada para destacar o esforço adicional (Likes, Diário, UI).
-2. **Aviso de Migração:** Adicionado um bloco de aviso bem visível para lembrar você (e o professor) de rodar `rm instance/cinelog.db` antes de iniciar.
-3. **MER Atualizado:** Adicionado a entidade `LIKES` e uma nota explicando que `ratings` agora permite múltiplos registros (rewatches).
-4. **Limitações:** Explicação mais clara sobre por que não usar Alembic gerou a necessidade de deletar o banco.
