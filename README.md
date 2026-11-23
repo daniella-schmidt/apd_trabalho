@@ -1,7 +1,9 @@
 # Cinelog: plataforma de filmes distribuída
 
+*Estudante: Daniella Vitória Schmidt e Yuliangel Herrera*
+
 Atividade de Sistemas Distribuídos. Desenvolvido para o **VS Code**.
-Estudante: Daniella Vitória Schmidt e Yuliangel Herrera
+
 
 ## Tecnologias e justificativas
 - **Backend: Flask + SQLAlchemy + Pydantic + PyJWT.** Flask é leve e explícito (blueprints, serviços), diferente do FastAPI do roteiro; Pydantic valida entradas; JWT dá autenticação sem estado entre processos.
