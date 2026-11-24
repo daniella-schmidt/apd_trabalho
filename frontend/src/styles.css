@@ -3436,3 +3436,400 @@ tr:hover td {
     flex-direction: column;
   }
 }
+
+/* =========================================================
+   CATÁLOGO DE FILMES (TELA FILMS)
+   ========================================================= */
+.films-page {
+  animation: enter .3s var(--ease);
+}
+
+.films-header {
+  margin-bottom: var(--s5);
+}
+
+.films-header h1 {
+  margin-bottom: var(--s1);
+}
+
+.films-header .muted {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: 2fr 1.5fr 1fr 1.5fr auto;
+  gap: var(--s4);
+  align-items: end;
+  margin-bottom: var(--s5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: var(--s4) var(--s5);
+  box-shadow: 0 4px 12px rgba(25, 42, 81, 0.03);
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.filter-field span {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.filter-field input,
+.filter-field select {
+  background: var(--blush);
+  border-color: transparent;
+  min-height: 48px;
+}
+
+.filter-field input:focus,
+.filter-field select:focus {
+  border-color: var(--indigo);
+  background: #fff;
+}
+
+.filter-actions {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.filter-actions .btn {
+  min-height: 48px;
+  height: 100%;
+}
+
+/* Melhorando o Estado Vazio */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: var(--s7) var(--s4);
+  border: 2px dashed var(--ash);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.empty-icon {
+  width: 64px;
+  height: 64px;
+  color: var(--ash);
+  margin-bottom: var(--s4);
+}
+
+.empty h2 {
+  color: var(--indigo);
+  margin-bottom: var(--s2);
+}
+
+.empty p {
+  max-width: 400px;
+  margin-bottom: var(--s4);
+}
+
+@media (max-width: 1000px) {
+  .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .filter-actions {
+    grid-column: 1 / -1;
+  }
+  .filter-actions .btn {
+    flex: 1;
+  }
+}
+
+@media (max-width: 600px) {
+  .filters {
+    grid-template-columns: 1fr;
+    padding: var(--s4);
+  }
+}
+
+/* =========================================================
+   AUTENTICAÇÃO SPLIT-SCREEN (TELA AUTH REFINADA)
+   ========================================================= */
+/* Container principal */
+.auth-split {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  min-height: calc(100vh - 200px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  margin-top: var(--s5);
+}
+
+/* Lado Esquerdo (Painel Escuro) */
+.auth-panel {
+  background: var(--indigo);
+  color: var(--blush);
+  padding: var(--s7) var(--s6);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  font-size: 1.2rem;
+  letter-spacing: .04em;
+  margin-bottom: var(--s6);
+}
+
+.auth-brand .logo-pill {
+  background: var(--thistle);
+  color: var(--indigo);
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-weight: 900;
+}
+
+.auth-brand .logo-word {
+  color: var(--blush);
+}
+
+.auth-panel-title {
+  color: var(--blush);
+  font-size: clamp(1.8rem, 3vw, 2.6rem);
+  line-height: 1.1;
+  margin: 0 0 var(--s4);
+  letter-spacing: -0.02em;
+}
+
+.auth-panel-copy {
+  color: rgba(245, 230, 232, .85);
+  font-size: 1.05rem;
+  margin: 0 0 var(--s6);
+  max-width: 46ch;
+}
+
+.auth-highlights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s3);
+}
+
+.auth-highlights li {
+  display: grid;
+  gap: 4px;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r);
+  background: rgba(213, 198, 224, .08);
+  border: 1px solid rgba(213, 198, 224, .15);
+}
+
+.auth-highlights strong {
+  color: var(--thistle);
+  font-size: 0.95rem;
+}
+
+.auth-highlights span {
+  color: rgba(245, 230, 232, .7);
+  font-size: 0.85rem;
+}
+
+.auth-showcase-card {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s3);
+  border-radius: var(--r);
+  background: rgba(245, 230, 232, .05);
+  border: 1px solid rgba(213, 198, 224, .15);
+  margin-top: var(--s6);
+}
+
+.auth-showcase-poster {
+  width: 56px;
+  aspect-ratio: 2/3;
+  object-fit: cover;
+  border-radius: var(--r-sm);
+  border: 2px solid var(--thistle);
+  flex: none;
+}
+
+.auth-showcase-meta {
+  display: grid;
+  gap: 2px;
+}
+
+.auth-showcase-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--ash);
+}
+
+.auth-showcase-meta strong {
+  font-size: 1rem;
+  color: var(--blush);
+}
+
+.auth-showcase-meta span:last-child {
+  font-size: 0.82rem;
+  color: var(--thistle);
+}
+
+/* Lado Direito (Formulário) */
+.auth-form-col {
+  background: var(--blush);
+  padding: var(--s6);
+  display: grid;
+  place-items: center;
+}
+
+.auth-box {
+  width: 100%;
+  max-width: 400px;
+  display: grid;
+  gap: var(--s5);
+}
+
+/* Toggle de Login/Cadastro */
+.auth-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 99px;
+  background: var(--thistle);
+  border: 1px solid var(--ash);
+}
+
+.auth-switch-item {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--muted);
+  border-radius: 99px;
+  transition: background .2s var(--ease), color .2s var(--ease), box-shadow .2s;
+}
+
+.auth-switch-item:hover {
+  color: var(--indigo);
+}
+
+.auth-switch-item.is-current {
+  background: var(--indigo);
+  color: var(--blush);
+  font-weight: 800;
+  box-shadow: 0 2px 6px rgba(25, 42, 81, 0.2);
+}
+
+/* Formulário */
+.auth-head h1 {
+  margin: 0 0 var(--s1);
+  font-size: clamp(1.6rem, 2.5vw, 2rem);
+}
+
+.auth-head p {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.auth-form {
+  display: grid;
+  gap: var(--s4);
+}
+
+.auth-form label {
+  font-size: 0.9rem;
+  color: var(--indigo);
+}
+
+.auth-form input {
+  margin-top: 4px;
+  background: #fff;
+  border-color: var(--line);
+}
+
+.auth-submit {
+  width: 100%;
+  min-height: 52px;
+  margin-top: var(--s2);
+  font-size: 1rem;
+}
+
+.auth-footer-note {
+  margin: 0;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.auth-footer-note a {
+  color: var(--indigo);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+@media (max-width: 900px) {
+  .auth-split {
+    grid-template-columns: 1fr;
+    min-height: auto;
+    margin-top: 0;
+    border-radius: 0;
+    border: none;
+  }
+  .auth-panel {
+    display: none; /* Esconde o painel no mobile para focar no formulário */
+  }
+  .auth-form-col {
+    padding: var(--s5) var(--s4);
+    background: var(--surface);
+    min-height: calc(100vh - 150px);
+  }
+}
+
+/* =========================================================
+   STICKY FOOTER (Mantém o footer no fim da tela)
+   ========================================================= */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* Faz o conteúdo principal crescer e empurrar o footer para baixo */
+.app-shell > main {
+  flex: 1 0 auto;
+}
+
+/* Impede que o footer seja "esmagado" */
+.app-shell > footer {
+  flex-shrink: 0;
+}
+
+/* Ajuste específico para o mobile (evitar que o footer fique embaixo da tabbar) */
+@media (max-width: 760px) {
+  .footer {
+    /* A tabbar tem cerca de 60px + safe area. 
+       Esse padding garante que o texto do footer não fique escondido. */
+    padding-bottom: 96px !important; 
+  }
+}
