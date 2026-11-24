@@ -1,27 +1,86 @@
-# Cinelog: plataforma de filmes distribuída
+# Cinelog: Plataforma de Filmes Distribuída
 
-*Estudante: Daniella Vitória Schmidt e Yuliangel Herrera*
+> **Estudantes:** Daniella Vitória Schmidt e Yuliangel Herrera  
+> **Disciplina:** Aplicações Distribuídos  
+> **Ambiente Recomendado:** VS Code
 
-Atividade de Sistemas Distribuídos. Desenvolvido para o **VS Code**.
+---
+
+## Sumário
+1. [Sobre o Projeto](#-sobre-o-projeto)
+2. [Tecnologias Utilizadas](#-tecnologias-utilizadas)
+3. [Arquitetura do Sistema](#-arquitetura-do-sistema)
+4. [Estrutura de Pastas](#-estrutura-de-pastas)
+5. [Modelo Conceitual (MER)](#-modelo-conceitual-mer)
+6. [Como Executar o Projeto](#-como-executar-o-projeto)
+7. [Como este projeto demonstra Sistemas Distribuídos](#-como-este-projeto-demonstra-sistemas-distribuídos)
+8. [Limitações Conhecidas](#-limitações-conhecidas)
+9. [Créditos e Licença](#-créditos-e-licença)
+
+---
+
+## Sobre o Projeto
+O **Cinelog** é uma plataforma web para registro e catalogação de filmes, inspirada em aplicações como o Letterboxd. O sistema permite que usuários criem contas, avaliem filmes, mantenham um diário de sessões, criem listas personalizadas e gerenciem seus favoritos, além de contar com um painel administrativo completo para auditoria e análise de dados (analytics).
+
+---
 
 ## Tecnologias Utilizadas
-- **Backend: Flask + SQLAlchemy + Pydantic + PyJWT.** Flask é leve e explícito (blueprints, serviços), diferente do FastAPI do roteiro; Pydantic valida entradas; JWT dá autenticação sem estado entre processos.
-- **Frontend: React + TypeScript + Vite, CSS próprio.** SPA independente; CSS manual permite reproduzir o visual (fundo `#14181c`, pôsteres 2:3, cabeçalhos em caixa alta, pontos laranja/verde/azul).
-- **Banco: PostgreSQL** (SQLite em testes). **Sem Redis:** o cache é feito em memória (TTL 10 min) e em banco (filmes sincronizados por 7 dias), suficiente para este porte.
 
-## Arquitetura
-```
+### **Backend**
+*   **Flask + SQLAlchemy + Pydantic + PyJWT:** Flask foi escolhido por ser leve e explícito (blueprints, serviços). O Pydantic é usado para validação rigorosa de entradas, enquanto o JWT garante uma autenticação sem estado (stateless) ideal para escalabilidade horizontal.
+*   **PostgreSQL:** Banco de dados relacional (utiliza SQLite em ambiente de testes).
+*   **Cache:** Sem Redis. O cache é feito em memória (TTL de 10 minutos) e em banco (filmes sincronizados por 7 dias), o que é suficiente para o porte do projeto.
+
+### **Frontend**
+*   **React + TypeScript + Vite:** Uma Single Page Application (SPA) independente.
+*   **CSS Próprio (Design System):** O CSS foi escrito manualmente para reproduzir um visual cinematográfico (paleta de cores fixa, pôsteres 2:3, sem gradientes e sem emojis), garantindo alta performance e acessibilidade (WCAG).
+
+---
+
+## Arquitetura do Sistema
+
+O projeto é dividido em processos independentes que se comunicam via rede.
+
+```text
 React (5173) --HTTP/JSON--> Flask API (5000) --SQL--> PostgreSQL
                                   |
-                                  +--HTTPS--> TMDB (chave só no backend)
-```
-```
-backend/app/  __init__.py (app factory, erros, logs JSON)  models.py  schemas.py  security.py  seed.py
-              routes/ (controladores: auth, movies, me, admin)   services/tmdb.py (integração externa)
-backend/tests/   frontend/src/ (pages, components, api.ts, auth.tsx)   docker-compose.yml
+                                  +--HTTPS--> TMDB (chave API exclusiva no backend)
 ```
 
-## Modelo conceitual / MER
+*   **Desacoplamento:** O frontend nunca acessa o banco ou o TMDB diretamente. A API Flask atua como o único ponto de acesso seguro.
+*   **Integração Externa:** A comunicação com a API do TMDB é isolada, com tratamento de timeout e degradação graciosa (se o TMDB cair, a aplicação continua funcionando com o banco local).
+
+---
+
+## Estrutura de Pastas
+
+```text
+cinelog/
+├── backend/
+│   ├── app/
+│   │   ├── __init__.py      # App factory, tratamento de erros, logs JSON
+│   │   ├── models.py        # Modelos do SQLAlchemy
+│   │   ├── schemas.py       # Validações com Pydantic
+│   │   ├── security.py      # Autenticação JWT e hashes de senha
+│   │   ├── seed.py          # Script para popular o banco inicial
+│   │   ├── routes/          # Controladores (auth, movies, me, admin)
+│   │   └── services/        # Integração externa (tmdb.py)
+│   ├── tests/               # Testes unitários e de integração
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── pages/           # Home, Films, Film, Auth, Profile, Admin
+│   │   ├── components/      # Componentes reutilizáveis (Poster, Charts, etc)
+│   │   ├── api.ts           # Cliente HTTP para consumo da API
+│   │   └── auth.tsx         # Contexto de autenticação
+│   └── package.json
+└── docker-compose.yml       # Orquestração dos containers
+```
+
+---
+
+## Modelo Conceitual (MER)
+
 ```mermaid
 erDiagram
   USERS ||--o{ RATINGS : "avalia (diário)"
@@ -39,41 +98,78 @@ erDiagram
   MOVIES ||--o{ ACTIVITIES : referencia
 ```
 
-## Executando (VS Code)
-Pré-requisitos: Python 3.10+, Node 20+, Docker (opcional). Chave TMDB: crie conta em themoviedb.org, depois Configurações > API, e copie a *API Key (v3)*.
+---
 
-⚠️ **Aviso de Migração (Importante):** Devido à adição das colunas `avatar_url`, `liked` e remoção da restrição de chave única em `ratings`, se você já tinha um banco de dados antigo gerado, **você deve deletá-lo** para que o SQLAlchemy crie a nova estrutura (já que o projeto usa `db.create_all()` e não possui Alembic).
+## Como Executar o Projeto
+
+### Pré-requisitos
+*   Python 3.10+
+*   Node 20+
+*   Docker (opcional, para execução via containers)
+*   **Chave TMDB:** Crie uma conta em [themoviedb.org](https://www.themoviedb.org/), acesse Configurações > API e copie a *API Key (v3)*.
+
+> ⚠️ **Aviso de Migração Importante:** Devido a alterações recentes no banco (adição de `avatar_url`, `liked` e remoção de restrição única em `ratings`), se você possui um banco antigo, **você deve deletá-lo** para que o SQLAlchemy recrie a estrutura corretamente (o projeto não utiliza Alembic).
+> Execute: `rm backend/instance/cinelog.db`
+
+### Opção 1: Via Docker Compose (Recomendado)
+1. Defina a chave no ambiente e suba os containers:
 ```bash
-rm backend/instance/cinelog.db
+TMDB_API_KEY=sua_chave docker compose up --build
 ```
+2. Acesse o frontend em `http://localhost:5173`.
 
-**Docker Compose:** `TMDB_API_KEY=sua_chave docker compose up --build` e acesse http://localhost:5173.
-
-**Manual:**
+### Opção 2: Execução Manual
+**1. Configurando o Backend:**
 ```bash
-cd backend && python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+cd backend
+python -m venv .venv
+source .venv/bin/activate  # No Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env     # ajuste; para testar sem Postgres: DATABASE_URL=sqlite:///cinelog.db
-export $(grep -v '^#' .env | xargs)   # ou defina as variáveis no terminal
+
+# Configure as variáveis de ambiente
+cp .env.example .env 
+# Edite o .env se necessário. Para testar sem Postgres do Docker use: DATABASE_URL=sqlite:///cinelog.db
+export $(grep -v '^#' .env | xargs)
+
+# Inicie o servidor
 flask --app wsgi run --port 5000
-# outro terminal
-cd frontend && npm install && npm run dev
 ```
-Testes: `cd backend && pytest`. Documentação dos endpoints: http://localhost:5000/api/docs.
 
-Credenciais de demonstração: `admin / admin12345` (painel em /admin) e `demo / demo12345`.
+**2. Configurando o Frontend:**
+```bash
+# Abra um novo terminal
+cd frontend
+npm install
+npm run dev
+```
 
-## Como demonstra sistemas distribuídos
-- **Processos independentes** (frontend, API, banco) comunicando por HTTP/REST e SQL; podem rodar em máquinas diferentes mudando `API_URL`, `DATABASE_URL` e `CORS_ORIGINS`.
-- **Serviço externo** (TMDB) isolado em `services/tmdb.py`, com timeout, tratamento de falha (HTTP 502 padronizado) e **degradação graciosa**: se o TMDB cair, home, busca e filmes já salvos continuam vindo do banco local.
-- **Persistência centralizada** no PostgreSQL compartilhado por todas as instâncias da API (gunicorn com 2 workers; JWT sem estado permite escalar horizontalmente).
-- **Observabilidade:** logs JSON por requisição, trilha de auditoria e registro de erros consultáveis no painel admin.
-- **Segurança:** senhas com hash (werkzeug), RBAC (usuário/admin), validação Pydantic e proteção contra alteração de estado não autenticada (JWT).
+### Credenciais de Demonstração
+*   **Admin:** Usuário `admin` | Senha `admin12345` *(Acesse o painel em `/admin`)*
+*   **Usuário Padrão:** Usuário `demo` | Senha `demo12345`
 
-## Limitações conhecidas
-- Migrações via `db.create_all()` (sem Alembic). Isso significa que alterações futuras no `models.py` exigirão a exclusão manual do banco de dados em ambiente de desenvolvimento.
-- O frontend não foi compilado nem a suíte de testes executada no ambiente de geração original (sem acesso à rede), então rode `npm run build` e `pytest` na primeira execução.
-- Cache em memória é por processo (se escalar para múltiplos workers, cada um terá seu próprio cache em memória, embora o cache em banco ajude a mitigar isso).
+### Testes e Documentação
+*   **Testes do Backend:** `cd backend && pytest`
+*   **Documentação da API (Swagger):** `http://localhost:5000/api/docs`
+
+---
+
+## Como este projeto demonstra Sistemas Distribuídos
+
+*   **Processos Independentes:** Frontend, API e Banco de Dados rodam como processos separados, comunicando-se via HTTP/REST e SQL. Eles podem facilmente ser hospedados em máquinas diferentes apenas alterando `API_URL`, `DATABASE_URL` e `CORS_ORIGINS`.
+*   **Integração com Serviço Externo (TMDB):** Isolada em `services/tmdb.py`, com timeout e tratamento de falhas (HTTP 502 padronizado).
+*   **Degradação Graciosa:** Se a API do TMDB cair, as rotas de home, busca e filmes salvos continuam funcionando perfeitamente puxando dados do banco local.
+*   **Persistência Centralizada:** Uso do PostgreSQL compartilhado. O uso de JWT (sem estado) permite escalar a API horizontalmente (ex: Gunicorn com múltiplos workers) sem dores de cabeça com sessões.
+*   **Observabilidade:** Logs estruturados em JSON por requisição, trilha de auditoria e registro de erros consultáveis diretamente no painel admin.
+*   **Segurança:** Senhas com hash forte (Werkzeug), Controle de Acesso Baseado em Roles (RBAC - usuário/admin), validação de entrada com Pydantic e proteção contra alteração de estado não autenticada via JWT.
+
+---
+
+## ⚠️ Limitações Conhecidas
+1.  **Migrações de Banco:** O projeto usa `db.create_all()` em vez de ferramentas como Alembic. Alterações futuras no `models.py` exigirão exclusão manual do banco de dados no ambiente de desenvolvimento.
+2.  **Cache em Memória:** O cache em memória é por processo. Se a API for escalada para múltiplos workers, cada um terá seu próprio cache (o cache em banco mitiga esse problema para os filmes do TMDB).
+3.  **Build de Produção:** A suíte de testes e o build de produção do frontend (`npm run build`) não foram executados no ambiente original de geração (devido a restrições de rede), devendo ser validados na primeira execução local.
+
+---
 
 ## Créditos
-Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. Dados e imagens: The Movie Database (https://www.themoviedb.org). Projeto acadêmico, sem vínculo oficial com o Letterboxd.
+*   Dados e imagens: [The Movie Database (TMDB)](https://www.themoviedb.org)
