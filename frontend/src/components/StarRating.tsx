@@ -2,29 +2,21 @@ import { useState } from "react";
 
 export default function StarRating({ value, onChange }: { value: number; onChange: (val: number) => void }) {
   const [hover, setHover] = useState(0);
-
+  const shown = hover || value;
   return (
-    <div className="star-rating" onMouseLeave={() => setHover(0)}>
+    <div className="star-rating" role="group" aria-label={`Nota: ${value || "sem nota"} de 5`} onMouseLeave={() => setHover(0)}>
       {[1, 2, 3, 4, 5].map((star) => {
-        // Define o preenchimento baseado no hover ou no valor real
-        const fillAmount = (hover || value) >= star ? 100 : (hover || value) >= star - 0.5 ? 50 : 0;
-        
+        const fill = shown >= star ? 100 : shown >= star - 0.5 ? 50 : 0;
         return (
           <div key={star} className="star-wrapper">
-            <span className="star-bg">★</span>
-            <div className="star-fill" style={{ width: `${fillAmount}%` }}>★</div>
-            {/* Área clicável para meia estrela (esquerda) */}
-            <div 
-              className="star-half left" 
-              onClick={() => onChange(star - 0.5)} 
-              onMouseEnter={() => setHover(star - 0.5)} 
-            />
-            {/* Área clicável para estrela inteira (direita) */}
-            <div 
-              className="star-half right" 
-              onClick={() => onChange(star)} 
-              onMouseEnter={() => setHover(star)} 
-            />
+            <span className="star-bg" aria-hidden="true">★</span>
+            <div className="star-fill" aria-hidden="true" style={{ width: `${fill}%` }}>★</div>
+            {[star - 0.5, star].map((v, i) => (
+              <button key={v} type="button" className={`star-half ${i ? "right" : "left"}`}
+                aria-label={`${v} ${v === 1 ? "estrela" : "estrelas"}`} aria-pressed={value === v}
+                onClick={() => onChange(v)} onMouseEnter={() => setHover(v)}
+                onFocus={() => setHover(v)} onBlur={() => setHover(0)} />
+            ))}
           </div>
         );
       })}

@@ -1,12 +1,12 @@
 // Gráficos em SVG/HTML puro: sem dependências extras.
 import type { ReactNode } from "react";
 
-export const PALETTE = ["#00e054", "#40bcf4", "#ff8000", "#e5484d", "#a78bfa", "#f5c518", "#2dd4bf", "#f472b6"];
+export const PALETTE = ["#192A51", "#967AA1", "#AAA1C8", "#D5C6E0", "#4B3E73", "#6C5A87", "#3A4A7A", "#C9B8D6"];
 export type Pt = { label: string; value: number };
 export type Series = { name: string; color?: string; points: Pt[] };
 
 const Empty = () => <p className="muted small">Sem dados no período.</p>;
-const txt = { fontSize: 10, fill: "currentColor", opacity: 0.6 } as const;
+const txt = { fontSize: 10, fill: "currentColor", opacity: 0.85 } as const;
 
 /** Escala com 4 intervalos em passos "redondos" (1, 2, 5, 10...). */
 function scale(v: number) {
@@ -122,7 +122,7 @@ export function Donut({ data, pie = false, centerLabel = "total" }: { data: Pt[]
         })}
         {!pie && <>
           <text x={c} y={c + 2} textAnchor="middle" fontSize="24" fontWeight="700" fill="currentColor">{total}</text>
-          <text x={c} y={c + 18} textAnchor="middle" fontSize="10" fill="currentColor" opacity=".6">{centerLabel}</text>
+          <text x={c} y={c + 18} textAnchor="middle" fontSize="10" fill="currentColor" opacity=".85">{centerLabel}</text>
         </>}
       </svg>
       <ul className="legend col">
@@ -158,7 +158,7 @@ export function Heatmap({ matrix, rows, color = PALETTE[0] }: { matrix: number[]
 }
 
 /** Dispersão: eixo X numérico, eixo Y de 0 a 5. */
-export function Scatter({ points, xTitle, yTitle, color = PALETTE[2] }: { points: { x: number; y: number; label: string }[]; xTitle: string; yTitle: string; color?: string }) {
+export function Scatter({ points, xTitle, yTitle, color = PALETTE[1] }: { points: { x: number; y: number; label: string }[]; xTitle: string; yTitle: string; color?: string }) {
   if (!points.length) return <Empty />;
   const W = 640, H = 250, L = 40, R = 12, T = 10, B = 34;
   const { max, step } = scale(Math.max(1, ...points.map((p) => p.x)));

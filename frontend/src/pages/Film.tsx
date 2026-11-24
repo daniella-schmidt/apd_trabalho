@@ -1,85 +1,167 @@
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { api } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams, useNavigate } from "react-router-dom";
+import { api, stars } from "../api";
 import { useAuth } from "../auth";
-import StarRating from "../components/StarRating";
+import ReviewModal from "../components/ReviewModal";
+
+const runtimeLabel = (mins?: number) => {
+  if (!mins) return null;
+  const h = Math.floor(mins / 60);
+  return h > 0 ? `${h}h ${mins % 60}min` : `${mins}min`;
+};
+
+const Toggle = ({ on, onClick, icon, label, onLabel, busy, cls = "" }: any) => (
+  <button type="button" className="fm-act" aria-pressed={on} disabled={busy} onClick={onClick}>
+    <svg className={`ico ${cls}`} viewBox="0 0 24 24" aria-hidden="true">{icon}</svg>
+    <span>{label}</span>
+    <span className="state">{on ? onLabel : "Adicionar"}</span>
+  </button>
+);
+
+type Toast = { text: string; kind: "ok" | "err" } | null;
 
 export default function Film() {
   const { id } = useParams();
   const { user } = useAuth();
+  const nav = useNavigate();
   const [m, setM] = useState<any>(null);
   const [lists, setLists] = useState<any[]>([]);
-  const [score, setScore] = useState<number>(0);
-  const [review, setReview] = useState("");
-  const [msg, setMsg] = useState("");
-  
-  const load = () => api(`/movies/${id}`).then((d) => { 
-    setM(d); 
-    setScore(d.user?.rating ? Number(d.user.rating) : 0); 
-    setReview(d.user?.review || ""); 
-  }).catch((e) => setMsg(e.message));
-  
-  useEffect(() => { load(); if (user) api("/me/lists").then(setLists); }, [id, user]);
-  
-  const run = (p: Promise<any>, ok: string) => p.then(() => { setMsg(ok); load(); }).catch((e) => setMsg(e.message));
-  
-  if (!m) return <p className={msg ? "error" : "muted"}>{msg || "Carregando..."}</p>;
+  const [showReview, setShowReview] = useState(false);
+  const [loadErr, setLoadErr] = useState("");
+  const [toast, setToast] = useState<Toast>(null);
+  const [busy, setBusy] = useState(false);
+  const timer = useRef<number>();
+
+  const notify = (text: string, kind: "ok" | "err" = "ok") => {
+    setToast({ text, kind });
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setToast(null), 3500);
+  };
+
+  const load = () =>
+    api(`/movies/${id}`).then(setM).catch((e) => setLoadErr(e.message || "Erro ao carregar o filme"));
+
+  useEffect(() => {
+    setM(null);
+    setLoadErr("");
+    load();
+    if (user) api("/me/lists").then(setLists).catch(() => {});
+    window.scrollTo({ top: 0 });
+    return () => window.clearTimeout(timer.current);
+  }, [id, user]);
+
+  const needLogin = () => { if (!user) { nav("/login"); return true; } return false; };
+
+  const run = (p: Promise<any>, ok: string) => {
+    setBusy(true);
+    return p
+      .then(() => { notify(ok); return load(); })
+      .catch((e) => notify(e.message || "Algo deu errado", "err"))
+      .finally(() => setBusy(false));
+  };
+
+  const saveReview = (data: { score: number; review: string; liked: boolean }) =>
+    api(`/me/movies/${m.id}/rating`, { method: "PUT", body: data })
+      .then(() => { setShowReview(false); notify("Registro salvo no diário"); return load(); })
+      .catch((e) => notify(e.message || "Não foi possível salvar", "err"));
+
+  if (loadErr) return <div className="empty"><h2>Filme não encontrado</h2><p className="error" role="alert">{loadErr}</p><Link to="/films" className="btn">Voltar ao catálogo</Link></div>;
+  if (!m) return (
+    <div className="fm" role="status" aria-label="Carregando filme">
+      <div className="fm-hero skel" style={{ minHeight: 380 }} />
+      <div className="fm-body"><div className="skel" style={{ height: 220, borderRadius: 16 }} /><div className="skel" style={{ height: 260, borderRadius: 16 }} /></div>
+    </div>
+  );
+
+  const u = m.user || {};
+  const meta = [m.year, runtimeLabel(m.runtime)].filter(Boolean);
 
   return (
-    <>
-      {m.backdrop && <div className="backdrop" style={{ backgroundImage: `url(${m.backdrop})` }} />}
-      
-      <div className="film-layout">
-        <div className="poster-col">
-          <div className="poster big">{m.poster ? <img src={m.poster} alt={m.title} /> : <span className="noposter">{m.title}</span>}</div>
+    <article className="fm">
+      <header className="fm-hero">
+        <div className="fm-hero-bg" aria-hidden="true">
+          {m.backdrop && <div style={{ backgroundImage: `url(${m.backdrop})` }} />}
         </div>
-        
-        <div className="main-col">
-          <h1 className="title">{m.title} <small>{m.year}</small></h1>
-          <p className="muted director">Directed by <a href="#">{m.director || "Unknown"}</a></p>
-          <p className="over">{m.overview || "Sinopse indisponível."}</p>
-          <p className="muted genres">{m.genres?.join(", ")} {m.vote ? ` • TMDB ${m.vote}` : ""}</p>
+        <div className="fm-hero-inner">
+          <div className="fm-poster">
+            {m.poster ? <img src={m.poster} alt={`Pôster de ${m.title}`} /> : <span className="noposter">{m.title}</span>}
+          </div>
+          <div className="fm-head">
+            {m.vote ? <span className="imdb-tag"><span className="imdb-badge">TMDB</span><strong>{Number(m.vote).toFixed(1)}</strong></span> : null}
+            <h1>{m.title}</h1>
+            {meta.length > 0 && <p className="fm-meta">{meta.map((x, i) => <span key={i}>{x}</span>)}</p>}
+            <p className="fm-director">Direção <strong>{m.director || "Desconhecido"}</strong></p>
+            {m.genres?.length > 0 && <ul className="chips">{m.genres.map((g: string) => <li key={g} className="chip">{g}</li>)}</ul>}
+          </div>
+        </div>
+      </header>
+
+      <div className="fm-body">
+        <div className="fm-main">
+          <section className="fm-card">
+            <h2>Sinopse</h2>
+            <p className="over">{m.overview || "Sinopse indisponível."}</p>
+          </section>
+
+          <section className="fm-card fm-record" aria-labelledby="rec-h">
+            <h2 id="rec-h">Seu registro</h2>
+            {!user ? (
+              <p className="muted"><Link to="/login">Entre</Link> para avaliar e guardar este filme no seu diário.</p>
+            ) : u.rating ? (
+              <>
+                <div className="fm-stars" aria-label={`Sua nota: ${u.rating} de 5`}>{stars(Number(u.rating))}</div>
+                {u.review ? <blockquote>{u.review}</blockquote> : <p className="muted">Sem review escrita.</p>}
+                <div className="fm-row">
+                  <button type="button" className="btn" onClick={() => setShowReview(true)}>Editar registro</button>
+                  <button type="button" className="btn ghost" disabled={busy}
+                    onClick={() => run(api(`/me/movies/${m.id}/rating`, { method: "DELETE" }), "Avaliação removida")}>Remover avaliação</button>
+                </div>
+              </>
+            ) : (
+              <div className="fm-empty">
+                <p className="muted">Você ainda não avaliou este filme.</p>
+                <button type="button" className="btn" onClick={() => setShowReview(true)}>Registrar este filme</button>
+              </div>
+            )}
+          </section>
         </div>
 
-        <div className="actions-col">
-          <div className="action-buttons">
-             <button className="action-btn">
-                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg> 
-                {m.user?.rating ? 'Reviewed' : 'Review'}
-             </button>
-             
-             {/* BOTÃO LIKE FUNCIONAL */}
-             <button 
-               className={`action-btn ${m.user?.liked ? 'active' : ''}`} 
-               onClick={() => run(api(`/me/movies/${m.id}/like`, { method: m.user?.liked ? "DELETE" : "PUT" }), m.user?.liked ? "Descurtido" : "Curtido")}
-             >
-                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5C19 15.6 12 20 12 20z"/></svg> 
-                {m.user?.liked ? 'Liked' : 'Like'}
-             </button>
-             
-             <button className={`action-btn ${m.user?.watchlist ? 'active watch' : ''}`} onClick={() => run(api(`/me/movies/${m.id}/watchlist`, { method: m.user?.watchlist ? "DELETE" : "PUT" }), m.user?.watchlist ? "Removido" : "Adicionado")}>
-                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 
-                Watchlist
-             </button>
-          </div>
-          
-          <div className="rating-box">
-            <p className="rated-text">Rated</p>
-            {user ? (
-              <div className="rate-input">
-                 <StarRating value={score} onChange={setScore} />
-                 <textarea placeholder="Add review..." value={review} onChange={(e) => setReview(e.target.value)} maxLength={2000} />
-                 <button className="btn" disabled={score === 0} onClick={() => run(api(`/me/movies/${m.id}/rating`, { method: "PUT", body: { score: Number(score), review } }), "Salvo!")}>Save</button>
-                 {m.user?.rating && <button className="btn ghost" onClick={() => run(api(`/me/movies/${m.id}/rating`, { method: "DELETE" }), "Removido")}>Remove rating</button>}
-                 {lists.length > 0 && <select value="" onChange={(e) => e.target.value && run(api(`/me/lists/${e.target.value}/items`, { method: "POST", body: { movie_id: m.id } }), "Adicionado")}>
-                    <option value="">Add to list...</option>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                 </select>}
-                 {msg && <p className="muted small">{msg}</p>}
-              </div>
-            ) : <p className="muted signin"><Link to="/login">Sign in</Link> to rate</p>}
-          </div>
-        </div>
+        <aside className="fm-actions" aria-label="Ações do filme">
+          <h2>Ações</h2>
+          <Toggle busy={busy} on={!!u.watched} label="Visto" onLabel="Marcado"
+            icon={<><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>}
+            onClick={() => !needLogin() && run(api(`/me/movies/${m.id}/watched`, { method: u.watched ? "DELETE" : "PUT" }), u.watched ? "Removido dos vistos" : "Marcado como visto")} />
+          <Toggle busy={busy} on={!!u.liked} label="Curtir" onLabel="Curtido" cls="ico-like"
+            icon={<path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5C19 15.6 12 20 12 20z" />}
+            onClick={() => !needLogin() && run(api(`/me/movies/${m.id}/like`, { method: u.liked ? "DELETE" : "PUT" }), u.liked ? "Curtida removida" : "Filme curtido")} />
+          <Toggle busy={busy} on={!!u.watchlist} label="Watchlist" onLabel="Na lista"
+            icon={<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>}
+            onClick={() => !needLogin() && run(api(`/me/movies/${m.id}/watchlist`, { method: u.watchlist ? "DELETE" : "PUT" }), u.watchlist ? "Removido da watchlist" : "Adicionado à watchlist")} />
+          <button type="button" className="fm-act primary" onClick={() => !needLogin() && setShowReview(true)}>
+            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg>
+            <span>{u.rating ? "Editar review" : "Avaliar ou revisar"}</span>
+          </button>
+
+          {user && lists.length > 0 && (
+            <label className="fm-select">Adicionar a uma lista
+              <select value="" disabled={busy}
+                onChange={(e) => e.target.value && run(api(`/me/lists/${e.target.value}/items`, { method: "POST", body: { movie_id: m.id } }), "Adicionado à lista")}>
+                <option value="">Escolher lista...</option>
+                {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </label>
+          )}
+        </aside>
       </div>
-    </>
+
+      <div className="toast-region" aria-live="polite">
+        {toast && <div className={`toast ${toast.kind}`}>{toast.text}</div>}
+      </div>
+
+      {showReview && (
+        <ReviewModal movie={m} initialScore={u.rating ? Number(u.rating) : 0} initialReview={u.review || ""}
+          initialLiked={!!u.liked} onClose={() => setShowReview(false)} onSave={saveReview} />
+      )}
+    </article>
   );
 }

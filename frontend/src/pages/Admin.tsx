@@ -11,10 +11,12 @@ const TABS = [
   { k: "logs", t: "Auditoria e erros" },
   { k: "activity", t: "Atividades" },
 ];
+
 const KIND: Record<string, string> = {
   joined: "Cadastros", rated: "Avaliações", liked: "Curtidas", watchlisted: "Watchlist",
   watched: "Vistos", list_created: "Listas criadas", list_added: "Itens em listas",
 };
+
 const WEEK = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
 const fmt = (v: any) => {
@@ -32,65 +34,74 @@ const toCsv = (rows: any[]) => {
 };
 
 const Kpi = ({ label, value, sub, warn }: { label: string; value: any; sub?: string; warn?: boolean }) => (
-  <div className={warn ? "kpi warn" : "kpi"}><b>{value}</b><span>{label}</span>{sub && <small>{sub}</small>}</div>
+  <div className={`kpi ${warn ? "warn" : ""}`}>
+    <span className="kpi-label">{label}</span>
+    <b className="kpi-value">{value}</b>
+    {sub && <small className="kpi-sub">{sub}</small>}
+  </div>
 );
 
 function Dashboard({ d }: { d: any }) {
   const t = d.totals, p = d.period;
   const loginsTotal = p.logins_ok + p.logins_failed;
   const failRate = loginsTotal ? Math.round((p.logins_failed / loginsTotal) * 100) : 0;
+  
   return (
-    <>
-      <h2 className="sub">Totais</h2>
-      <div className="kpis">
-        <Kpi label="Usuários" value={t.users} sub={`${t.active_users} ativos`} />
-        <Kpi label="Filmes no catálogo" value={t.movies} />
-        <Kpi label="Avaliações" value={t.ratings} sub={`média ${d.avg_score.toFixed(2)}`} />
-        <Kpi label="Reviews escritas" value={t.reviews} />
-        <Kpi label="Listas" value={t.lists} />
-        <Kpi label="Curtidas" value={t.likes} />
-        <Kpi label="Watchlist" value={t.watchlist} />
-        <Kpi label="Filmes vistos" value={t.watched} />
-        <Kpi label="Favoritos" value={t.favorites} />
-        <Kpi label="Logins com sucesso" value={t.logins_ok} />
-        <Kpi label="Logins falhos" value={t.logins_failed} warn={t.logins_failed > 0} />
-        <Kpi label="Erros registrados" value={t.errors} warn={t.errors > 0} />
+    <div className="dash-content">
+      <div className="dash-section">
+        <h2 className="dash-title">Totais Gerais</h2>
+        <div className="kpi-grid">
+          <Kpi label="Usuários" value={t.users} sub={`${t.active_users} ativos`} />
+          <Kpi label="Avaliações" value={t.ratings} sub={`Média ${d.avg_score.toFixed(2)}`} />
+          <Kpi label="Reviews" value={t.reviews} />
+          <Kpi label="Listas" value={t.lists} />
+          <Kpi label="Vistos" value={t.watched} />
+          <Kpi label="Logins" value={t.logins_ok} />
+          <Kpi label="Erros" value={t.errors} warn={t.errors > 0} />
+        </div>
       </div>
 
-      <h2 className="sub">Últimos {d.days} dias</h2>
-      <div className="kpis">
-        <Kpi label="Novos usuários" value={p.new_users} />
-        <Kpi label="Novas avaliações" value={p.new_ratings} />
-        <Kpi label="Usuários ativos" value={p.active_users} />
-        <Kpi label="Logins" value={p.logins_ok} />
-        <Kpi label="Falhas de login" value={p.logins_failed} sub={`${failRate}% das tentativas`} warn={failRate >= 30} />
+      <div className="dash-section">
+        <h2 className="dash-title">Últimos {d.days} dias</h2>
+        <div className="kpi-grid">
+          <Kpi label="Novos usuários" value={p.new_users} />
+          <Kpi label="Novas avaliações" value={p.new_ratings} />
+          <Kpi label="Usuários ativos" value={p.active_users} />
+          <Kpi label="Logins" value={p.logins_ok} />
+        </div>
       </div>
 
-      <div className="charts-grid">
-        <Card title="Novos usuários por dia" wide><LineChart area series={[{ name: "Cadastros", points: d.signups }]} /></Card>
-        <Card title="Logins por dia" sub="Sucessos e falhas" wide>
-          <LineChart series={[
-            { name: "Sucesso", color: "#00e054", points: d.logins_ok },
-            { name: "Falha", color: "#e5484d", points: d.logins_failed },
-          ]} />
-        </Card>
-        <Card title="Avaliações por dia"><BarChart data={d.ratings_per_day} /></Card>
-        <Card title="Distribuição das notas" sub="Quantas avaliações por nota"><BarChart data={d.histogram} color="#f5c518" /></Card>
-        <Card title="Atividades por tipo"><Donut centerLabel="ações" data={d.activity_kinds.map((k: any) => ({ label: KIND[k.label] || k.label, value: k.value }))} /></Card>
-        <Card title="Perfis de usuário"><Donut pie data={d.user_status} /></Card>
-        <Card title="Filmes mais avaliados"><HBar data={d.top_movies} /></Card>
-        <Card title="Gêneros mais avaliados"><HBar color="#a78bfa" data={d.top_genres} /></Card>
-        <Card title="Usuários mais ativos" sub="Por número de avaliações"><HBar color="#2dd4bf" data={d.top_users} /></Card>
-        <Card title="Popularidade x nota" sub="Cada ponto é um filme">
-          <Scatter points={d.scatter} xTitle="Nº de avaliações" yTitle="Nota média" />
-        </Card>
-        <Card title="Falhas de login por IP" sub="Muitas tentativas no mesmo IP podem indicar ataque"><HBar color="#e5484d" data={d.failed_by_ip} /></Card>
-        <Card title="Contas mais visadas" sub="Usuários com mais tentativas falhas"><HBar color="#ff8000" data={d.failed_by_user} /></Card>
-        <Card title="Horários de maior atividade" sub="Dia da semana x hora (seu fuso horário)" wide>
-          <Heatmap matrix={d.heatmap} rows={WEEK} />
-        </Card>
+      <div className="dash-section">
+        <h2 className="dash-title">Análise de Dados</h2>
+        <div className="charts-grid">
+          <Card title="Novos usuários por dia">
+            <LineChart area series={[{ name: "Cadastros", points: d.signups }]} />
+          </Card>
+          <Card title="Logins por dia" sub="Sucessos e falhas">
+            <LineChart series={[
+              { name: "Sucesso", color: "#192A51", points: d.logins_ok },
+              { name: "Falha", color: "#9B1C31", points: d.logins_failed },
+            ]} />
+          </Card>
+          
+          <Card title="Avaliações por dia"><BarChart data={d.ratings_per_day} /></Card>
+          <Card title="Distribuição das notas"><BarChart data={d.histogram} color="#967AA1" /></Card>
+          
+          <Card title="Atividades por tipo">
+            <Donut centerLabel="ações" data={d.activity_kinds.map((k: any) => ({ label: KIND[k.label] || k.label, value: k.value }))} />
+          </Card>
+          <Card title="Perfis de usuário"><Donut pie data={d.user_status} /></Card>
+          
+          <Card title="Filmes mais avaliados"><HBar data={d.top_movies} /></Card>
+          <Card title="Gêneros mais avaliados"><HBar color="#967AA1" data={d.top_genres} /></Card>
+          
+          {/* O SEGREDO ESTÁ AQUI: Adicionado o "wide" para ocupar a tela toda */}
+          <Card title="Horários de atividade" sub="Dia da semana x hora" wide>
+            <Heatmap matrix={d.heatmap} rows={WEEK} />
+          </Card>
+        </div>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -101,7 +112,7 @@ export default function Admin() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
   const [days, setDays] = useState(30);
-  // Os dados só valem para a aba/filtros que os pediram (evita renderizar o dado de outra aba)
+  
   const key = `${tab}|${status}|${days}`;
   const data = res && res.k === key ? res.d : null;
 
@@ -116,15 +127,18 @@ export default function Admin() {
       default: return "/admin/activity";
     }
   };
+  
   const load = () => {
     const k = key;
     setErr("");
     return api(url()).then((d) => setRes({ k, d })).catch((e) => { setRes(null); setErr(e.message || "Erro ao carregar"); });
   };
+  
   useEffect(() => { load(); }, [tab, days, status]);
 
   const patch = (id: number, body: any) => api(`/admin/users/${id}`, { method: "PATCH", body }).then(load).catch((e) => alert(e.message));
   const delList = (id: number) => confirm("Excluir esta lista?") && api(`/admin/lists/${id}`, { method: "DELETE" }).then(load).catch((e) => alert(e.message));
+  
   const exportCsv = () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([toCsv(data)], { type: "text/csv;charset=utf-8" }));
@@ -134,63 +148,112 @@ export default function Admin() {
   };
 
   const hasSearch = tab === "users" || tab === "logs" || tab === "logins";
-  const placeholder = { users: "Buscar usuário ou e-mail", logs: "Filtrar por ação (ex.: error, auth, admin)", logins: "Buscar usuário ou IP" }[tab as string];
+  const placeholder = { users: "Buscar usuário ou e-mail", logs: "Filtrar por ação", logins: "Buscar usuário ou IP" }[tab as string];
   const hidden = ["movie"];
 
   return (
-    <div className="adm">
-      <aside>
-        <h2>Cinelog Admin</h2>
-        {TABS.map((t) => <button key={t.k} className={t.k === tab ? "on" : ""} onClick={() => { setQ(""); setStatus("all"); setTab(t.k); }}>{t.t}</button>)}
-        <Link to="/">Voltar ao site</Link>
+    <div className="adm-layout">
+      <aside className="adm-sidebar">
+        <div className="adm-brand">
+          <h2>Cinelog <span>Admin</span></h2>
+        </div>
+        <nav className="adm-nav">
+          {TABS.map((t) => (
+            <button 
+              key={t.k} 
+              className={t.k === tab ? "active" : ""} 
+              onClick={() => { setQ(""); setStatus("all"); setTab(t.k); }}
+            >
+              {t.t}
+            </button>
+          ))}
+        </nav>
+        <div className="adm-footer">
+          <Link to="/" className="adm-back">Voltar ao site</Link>
+        </div>
       </aside>
 
-      <section>
-        <div className="adm-head">
+      <main className="adm-main">
+        <header className="adm-header">
           <h1>{TABS.find((t) => t.k === tab)?.t}</h1>
-          <div className="toolbar">
+          <div className="adm-toolbar">
             {tab === "dashboard" && (
-              <div className="seg">
-                {[7, 30, 90].map((n) => <button key={n} className={n === days ? "on" : ""} onClick={() => setDays(n)}>{n} dias</button>)}
+              <div className="seg-control">
+                {[7, 30, 90].map((n) => (
+                  <button key={n} className={n === days ? "active" : ""} onClick={() => setDays(n)}>
+                    {n} dias
+                  </button>
+                ))}
               </div>
             )}
             {tab === "logins" && (
-              <div className="seg">
-                {[["all", "Todos"], ["ok", "Sucesso"], ["failed", "Falha"]].map(([k, l]) => <button key={k} className={k === status ? "on" : ""} onClick={() => setStatus(k)}>{l}</button>)}
+              <div className="seg-control">
+                {[["all", "Todos"], ["ok", "Sucesso"], ["failed", "Falha"]].map(([k, l]) => (
+                  <button key={k} className={k === status ? "active" : ""} onClick={() => setStatus(k)}>
+                    {l}
+                  </button>
+                ))}
               </div>
             )}
-            <button onClick={() => load()}>Atualizar</button>
-            {tab !== "dashboard" && Array.isArray(data) && data.length > 0 && <button onClick={exportCsv}>Exportar CSV</button>}
+            <button className="btn-outline" onClick={() => load()}>Atualizar</button>
+            {tab !== "dashboard" && Array.isArray(data) && data.length > 0 && (
+              <button className="btn-outline" onClick={exportCsv}>Exportar CSV</button>
+            )}
           </div>
-        </div>
+        </header>
 
         {hasSearch && (
-          <form onSubmit={(e) => { e.preventDefault(); load(); }}>
+          <form className="adm-search" onSubmit={(e) => { e.preventDefault(); load(); }}>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} />
-            <button>Filtrar</button>
+            <button className="btn-solid">Filtrar</button>
           </form>
         )}
 
-        {err ? <p className="error">{err}</p> : !data ? <p>Carregando...</p> : tab === "dashboard" ? (
+        {err ? (
+          <div className="adm-error">{err}</div>
+        ) : !data ? (
+          <div className="adm-loading">Carregando dados...</div>
+        ) : tab === "dashboard" ? (
           <Dashboard d={data} />
         ) : data.length === 0 ? (
-          <p className="muted">Nenhum registro encontrado.</p>
+          <div className="adm-empty">Nenhum registro encontrado.</div>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead><tr>{Object.keys(data[0]).filter((k) => !hidden.includes(k)).map((k) => <th key={k}>{k}</th>)}<th /></tr></thead>
+          <div className="adm-table-wrapper">
+            <table className="adm-table">
+              <thead>
+                <tr>
+                  {Object.keys(data[0]).filter((k) => !hidden.includes(k)).map((k) => <th key={k}>{k}</th>)}
+                  <th className="actions-col">Ações</th>
+                </tr>
+              </thead>
               <tbody>
                 {data.map((r: any, i: number) => (
                   <tr key={r.id ?? i}>
                     {Object.entries(r).filter(([k]) => !hidden.includes(k)).map(([k, v]: any) => (
-                      <td key={k}>{k === "status" ? <span className={`badge ${v === "sucesso" ? "ok" : "fail"}`}>{v}</span> : fmt(v)}</td>
+                      <td key={k}>
+                        {k === "status" ? (
+                          <span className={`badge ${v === "sucesso" ? "ok" : "fail"}`}>{v}</span>
+                        ) : (
+                          fmt(v)
+                        )}
+                      </td>
                     ))}
-                    <td>
-                      {tab === "users" && <>
-                        <button onClick={() => patch(r.id, { active: !r.active })}>{r.active ? "Desativar" : "Ativar"}</button>
-                        <button onClick={() => patch(r.id, { role: r.role === "admin" ? "user" : "admin" })}>{r.role === "admin" ? "Tornar usuário" : "Tornar admin"}</button>
-                      </>}
-                      {tab === "lists" && <button onClick={() => delList(r.id)}>Excluir</button>}
+                    <td className="actions-col">
+                      {tab === "users" && (
+                        <div className="table-actions">
+                          <button className="btn-sm" onClick={() => patch(r.id, { active: !r.active })}>
+                            {r.active ? "Desativar" : "Ativar"}
+                          </button>
+                          <button className="btn-sm" onClick={() => patch(r.id, { role: r.role === "admin" ? "user" : "admin" })}>
+                            {r.role === "admin" ? "Tornar user" : "Tornar admin"}
+                          </button>
+                        </div>
+                      )}
+                      {tab === "lists" && (
+                        <div className="table-actions">
+                          <button className="btn-sm danger" onClick={() => delList(r.id)}>Excluir</button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -198,7 +261,7 @@ export default function Admin() {
             </table>
           </div>
         )}
-      </section>
+      </main>
     </div>
   );
 }

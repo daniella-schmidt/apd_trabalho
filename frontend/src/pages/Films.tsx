@@ -1,118 +1,87 @@
-import { useEffect, useState } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
-import { api, stars } from "../api";
-import { useAuth } from "../auth";
-import ReviewModal from "../components/ReviewModal";
+import { FormEvent, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { api } from "../api";
+import Poster from "../components/Poster";
 
-export default function Film() {
-  const { id } = useParams();
-  const { user } = useAuth();
-  const nav = useNavigate();
-  const [m, setM] = useState<any>(null);
-  const [lists, setLists] = useState<any[]>([]);
-  const [showReview, setShowReview] = useState(false);
-  const [msg, setMsg] = useState("");
+export default function Films() {
+  const [params, setParams] = useSearchParams();
+  const q = params.get("q") || "";
+  const genre = params.get("genre") || "";
+  const year = params.get("year") || "";
+  const sort = params.get("sort") || "popularity";
 
-  const load = () => api(`/movies/${id}`).then(setM).catch((e) => setMsg(e.message));
+  const [text, setText] = useState(q);
+  const [yearText, setYearText] = useState(year);
+  const [genres, setGenres] = useState<any[]>([]);
+  const [items, setItems] = useState<any[]>([]);
+  const [degraded, setDegraded] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
 
-  useEffect(() => { load(); if (user) api("/me/lists").then(setLists); }, [id, user]);
+  useEffect(() => { api("/movies/genres").then(setGenres).catch(() => {}); }, []);
+  useEffect(() => { setText(q); }, [q]);
+  useEffect(() => { setYearText(year); }, [year]);
 
-  const needLogin = () => { if (!user) { nav("/login"); return true; } return false; };
-  const run = (p: Promise<any>, ok: string) => p.then(() => { setMsg(ok); load(); }).catch((e) => setMsg(e.message));
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setErr("");
+    const qs = new URLSearchParams();
+    if (q) qs.set("q", q);
+    if (genre) qs.set("genre", genre);
+    if (/^\d{4}$/.test(year)) qs.set("year", year);
+    qs.set("sort", sort);
+    api(`/movies/?${qs}`)
+      .then((r) => { if (alive) { setItems(r.results || []); setDegraded(!!r.degraded); } })
+      .catch((e) => alive && setErr(e.message || "Erro ao carregar filmes"))
+      .finally(() => alive && setLoading(false));
+    return () => { alive = false; };
+  }, [q, genre, year, sort]);
 
-  const toggleWatched = () => {
-    if (needLogin()) return;
-    // Marcar como visto remove da watchlist no backend
-    run(api(`/me/movies/${m.id}/watched`, { method: m.user?.watched ? "DELETE" : "PUT" }),
-      m.user?.watched ? "Removido dos vistos" : "Marcado como visto");
+  const set = (k: string, v: string) => {
+    const n = new URLSearchParams(params);
+    v ? n.set(k, v) : n.delete(k);
+    setParams(n);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const n = new URLSearchParams(params);
+    text.trim() ? n.set("q", text.trim()) : n.delete("q");
+    /^\d{4}$/.test(yearText) ? n.set("year", yearText) : n.delete("year");
+    setParams(n);
   };
 
-  const saveReview = (data: { score: number; review: string; liked: boolean }) =>
-    api(`/me/movies/${m.id}/rating`, { method: "PUT", body: data })
-      .then(() => { setShowReview(false); setMsg("Salvo!"); load(); })
-      .catch((e) => setMsg(e.message));
-
-  if (!m) return <p className={msg ? "error" : "muted"}>{msg || "Carregando..."}</p>;
-
   return (
-    <>
-      {m.backdrop && <div className="backdrop" style={{ backgroundImage: `url(${m.backdrop})` }} />}
+    <section>
+      <h1>Filmes</h1>
+      <form className="filters" onSubmit={submit} role="search">
+        <label>Título<input value={text} onChange={(e) => setText(e.target.value)} placeholder="Pesquisar filme" /></label>
+        <label>Gênero
+          <select value={genre} onChange={(e) => set("genre", e.target.value)}>
+            <option value="">Todos</option>
+            {genres.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+          </select>
+        </label>
+        <label>Ano<input inputMode="numeric" maxLength={4} value={yearText} onChange={(e) => setYearText(e.target.value)} placeholder="2024" /></label>
+        <label>Ordenar
+          <select value={sort} onChange={(e) => set("sort", e.target.value)}>
+            <option value="popularity">Popularidade</option>
+            <option value="rating">Melhor nota</option>
+          </select>
+        </label>
+        <button className="btn" type="submit">Filtrar</button>
+      </form>
 
-      <div className="film-layout">
-        <div className="poster-col">
-          <div className="poster big">{m.poster ? <img src={m.poster} alt={m.title} /> : <span className="noposter">{m.title}</span>}</div>
-        </div>
+      {degraded && <p className="notice" role="status">O TMDB está indisponível. Mostrando apenas os filmes salvos no banco local.</p>}
+      {err && <p className="error" role="alert">{err}</p>}
 
-        <div className="main-col">
-          <h1 className="title">{m.title} <small>{m.year}</small></h1>
-          <p className="muted director">Direção: {m.director || "Desconhecido"}</p>
-          <p className="over">{m.overview || "Sinopse indisponível."}</p>
-          <p className="muted genres">{m.genres?.join(", ")} {m.vote ? ` • TMDB ${m.vote}` : ""}</p>
-        </div>
-
-        <div className="actions-col">
-          <div className="action-buttons">
-            <button className={`action-btn ${m.user?.watched ? "active" : ""}`} onClick={toggleWatched}>
-              <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
-              {m.user?.watched ? "Visto" : "Marcar como visto"}
-            </button>
-
-            <button className="action-btn" onClick={() => !needLogin() && setShowReview(true)}>
-              <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg>
-              {m.user?.rating ? "Editar review" : "Avaliar ou revisar"}
-            </button>
-
-            <button
-              className={`action-btn ${m.user?.liked ? "active" : ""}`}
-              onClick={() => !needLogin() && run(api(`/me/movies/${m.id}/like`, { method: m.user?.liked ? "DELETE" : "PUT" }), m.user?.liked ? "Descurtido" : "Curtido")}
-            >
-              <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5C19 15.6 12 20 12 20z" /></svg>
-              {m.user?.liked ? "Curtido" : "Curtir"}
-            </button>
-
-            <button
-              className={`action-btn ${m.user?.watchlist ? "active watch" : ""}`}
-              onClick={() => !needLogin() && run(api(`/me/movies/${m.id}/watchlist`, { method: m.user?.watchlist ? "DELETE" : "PUT" }), m.user?.watchlist ? "Removido da watchlist" : "Adicionado à watchlist")}
-            >
-              <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-              Watchlist
-            </button>
-          </div>
-
-          <div className="rating-box">
-            {user ? (
-              <div className="rate-input">
-                {m.user?.rating ? (
-                  <>
-                    <p className="rated-text">Sua nota</p>
-                    <div className="feed-stars">{stars(Number(m.user.rating))}</div>
-                    {m.user.review && <p className="muted small">"{m.user.review}"</p>}
-                    <button className="btn ghost" onClick={() => run(api(`/me/movies/${m.id}/rating`, { method: "DELETE" }), "Avaliação removida")}>Remover avaliação</button>
-                  </>
-                ) : <p className="muted small">Você ainda não avaliou este filme.</p>}
-                {lists.length > 0 && (
-                  <select value="" onChange={(e) => e.target.value && run(api(`/me/lists/${e.target.value}/items`, { method: "POST", body: { movie_id: m.id } }), "Adicionado à lista")}>
-                    <option value="">Adicionar a uma lista...</option>
-                    {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                  </select>
-                )}
-                {msg && <p className="muted small">{msg}</p>}
-              </div>
-            ) : <p className="muted signin"><Link to="/login">Entre</Link> para avaliar</p>}
-          </div>
-        </div>
-      </div>
-
-      {showReview && (
-        <ReviewModal
-          movie={m}
-          initialScore={m.user?.rating ? Number(m.user.rating) : 0}
-          initialReview={m.user?.review || ""}
-          initialLiked={!!m.user?.liked}
-          onClose={() => setShowReview(false)}
-          onSave={saveReview}
-        />
-      )}
-    </>
+      {loading ? (
+        <div className="grid" role="status" aria-label="Carregando">{Array.from({ length: 12 }).map((_, i) => <div key={i} className="poster skel" />)}</div>
+      ) : items.length ? (
+        <div className="grid">{items.map((m) => <Poster key={m.id} m={m} />)}</div>
+      ) : !err ? (
+        <div className="empty"><h2>Nenhum filme encontrado</h2><p className="muted">Tente outro título ou remova algum filtro.</p></div>
+      ) : null}
+    </section>
   );
 }
