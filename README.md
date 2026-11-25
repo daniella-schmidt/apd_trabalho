@@ -143,13 +143,20 @@ npm install
 npm run dev
 ```
 
+### Inicialização do Banco
+Por padrão (`AUTO_INIT=1`), a API cria as tabelas e aplica o seed ao iniciar, o que basta para o desenvolvimento local. Com vários workers (gunicorn no Docker), use `AUTO_INIT=0` e rode uma vez, antes de subir a API:
+```bash
+flask --app wsgi init-db
+```
+O `Dockerfile` do backend e o `docker-compose.yml` já fazem isso automaticamente.
+
 ### Credenciais de Demonstração
 *   **Admin:** Usuário `admin` | Senha `admin12345` *(Acesse o painel em `/admin`)*
 *   **Usuário Padrão:** Usuário `demo` | Senha `demo12345`
 
 ### Testes e Documentação
 *   **Testes do Backend:** `cd backend && pytest`
-*   **Documentação da API (Swagger):** `http://localhost:5000/api/docs`
+*   **Documentação da API:** `http://localhost:5000/api/docs` (lista em JSON de todas as rotas, com métodos e descrição)
 
 ---
 
@@ -167,7 +174,7 @@ npm run dev
 ## ⚠️ Limitações Conhecidas
 1.  **Migrações de Banco:** O projeto usa `db.create_all()` em vez de ferramentas como Alembic. Alterações futuras no `models.py` exigirão exclusão manual do banco de dados no ambiente de desenvolvimento.
 2.  **Cache em Memória:** O cache em memória é por processo. Se a API for escalada para múltiplos workers, cada um terá seu próprio cache (o cache em banco mitiga esse problema para os filmes do TMDB).
-3.  **Build de Produção:** A suíte de testes e o build de produção do frontend (`npm run build`) não foram executados no ambiente original de geração (devido a restrições de rede), devendo ser validados na primeira execução local.
+3.  **Testes só no backend:** O backend tem testes automatizados (`pytest`); o frontend é validado apenas pela checagem de tipos e pelo build (`npm run build`), sem testes de interface.
 
 ---
 

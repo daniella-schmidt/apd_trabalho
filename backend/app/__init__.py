@@ -24,6 +24,7 @@ def create_app(cfg=None):
         TMDB_BASE_URL="https://api.themoviedb.org/3",
         CORS_ORIGINS=os.getenv("CORS_ORIGINS", "http://localhost:5173"),
         SEED=os.getenv("SEED", "1") == "1",
+        AUTO_INIT=os.getenv("AUTO_INIT", "1") == "1",
     )
     if cfg:
         app.config.update(cfg)
@@ -86,9 +87,21 @@ def create_app(cfg=None):
                          "doc": (app.view_functions[r.endpoint].__doc__ or "").strip()}
                         for r in app.url_map.iter_rules() if r.rule.startswith("/api")])
 
-    with app.app_context():
+    def init_db():
         db.create_all()
         if app.config["SEED"]:
             from .seed import seed
             seed()
+
+    @app.cli.command("init-db")
+    def init_db_cmd():
+        """Cria as tabelas e aplica o seed (rodar uma vez antes de subir vários workers)."""
+        init_db()
+        print("Banco inicializado.")
+
+    # Em desenvolvimento/testes inicializa sozinho. Com vários workers (Docker/gunicorn),
+    # use AUTO_INIT=0 e rode `flask --app wsgi init-db` antes, para evitar corrida na criação.
+    if app.config["AUTO_INIT"]:
+        with app.app_context():
+            init_db()
     return app

@@ -1,6 +1,6 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 from flask import Blueprint, jsonify, request, current_app
-from ..models import db, Movie, Genre, Rating, Watchlist, Like, Watched
+from ..models import db, Movie, Genre, Rating, Watchlist, Like, Watched, utcnow
 from ..security import optional_user
 from ..services import tmdb
 from ..services.tmdb import TMDBError
@@ -31,14 +31,20 @@ def genres():
 def search():
     """Pesquisa e filtros: q, genre, year, sort (popularity|rating)."""
     q = request.args.get("q", "").strip()
-    genre, year = request.args.get("genre"), request.args.get("year")
+    # Parâmetros inválidos são ignorados
+    genre = request.args.get("genre", type=int)
+    year = request.args.get("year", type=int)
+    if year is not None and not 1870 <= year <= utcnow().year + 1:
+        year = None
     sort = request.args.get("sort", "popularity")
+    if sort not in ("popularity", "rating"):
+        sort = "popularity"
     try:
         if q:
             data = tmdb.get("/search/movie", query=q, primary_release_year=year)["results"]
             res = [tmdb.summary(x) for x in data]
             if genre:
-                res = [r for r in res if int(genre) in r["genre_ids"]]
+                res = [r for r in res if genre in r["genre_ids"]]
         else:
             data = tmdb.get("/discover/movie", with_genres=genre, primary_release_year=year,
                             sort_by="vote_average.desc" if sort == "rating" else "popularity.desc",
@@ -52,7 +58,7 @@ def search():
         if year:
             qs = qs.filter(Movie.release_date.like(f"{year}%"))
         if genre:
-            qs = qs.filter(Movie.genres.any(Genre.id == int(genre)))
+            qs = qs.filter(Movie.genres.any(Genre.id == genre))
         qs = qs.order_by(Movie.vote.desc() if sort == "rating" else Movie.title)
         return jsonify(results=[m.summary() for m in qs.limit(40)], degraded=True)
 
@@ -60,7 +66,7 @@ def search():
 def detail(mid):
     """Detalhes do filme (local primeiro; sincroniza com TMDB se ausente/antigo)."""
     m = db.session.get(Movie, mid)
-    if not m or not m.fetched_at or datetime.utcnow() - m.fetched_at > timedelta(days=7):
+    if not m or not m.fetched_at or utcnow() - m.fetched_at > timedelta(days=7):
         try:
             m = tmdb.sync(mid)
         except TMDBError:
@@ -71,12 +77,13 @@ def detail(mid):
     u = optional_user()
     if u:
         # Pega a avaliação mais recente do diário
-        r = Rating.query.filter_by(user_id=u.id, movie_id=mid).order_by(Rating.watched_at.desc()).first()
+        r = (Rating.query.filter_by(user_id=u.id, movie_id=mid)
+             .order_by(Rating.watched_at.desc(), Rating.id.desc()).first())
         out["user"] = {
            "rating": r.score if r else None,
             "review": r.review if r else "",
             "watchlist": db.session.get(Watchlist, (u.id, mid)) is not None,
             "liked": db.session.get(Like, (u.id, mid)) is not None,
-            "watched": bool(r) or db.session.get(Watched, (u.id, mid)) is not None,
+            "watched": db.session.get(Watched, (u.id, mid)) is not None,
         }
     return jsonify(out)

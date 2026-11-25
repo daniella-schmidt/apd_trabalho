@@ -1,10 +1,20 @@
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
 IMG = "https://image.tmdb.org/t/p/"
-now = datetime.utcnow
+def utcnow():
+    """UTC "ingênuo" (sem tzinfo), compatível com as colunas DateTime existentes.
+    Substitui datetime.utcnow(), deprecado no Python 3.12+."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+now = utcnow
+
+
+def iso(dt):
+    """Data UTC em ISO 8601 com "Z", para o navegador não interpretar como hora local."""
+    return dt.isoformat() + "Z" if dt else None
 
 movie_genres = db.Table(
     "movie_genres",
@@ -29,7 +39,7 @@ class User(db.Model):
     def to_dict(self):
         return dict(id=self.id, username=self.username, email=self.email, role=self.role,
                     active=self.active, bio=self.bio, avatar_url=self.avatar_url, 
-                    created_at=self.created_at.isoformat())
+                    created_at=iso(self.created_at))
 
 class Genre(db.Model):
     __tablename__ = "genres"
@@ -116,7 +126,7 @@ class Activity(db.Model):
     user = db.relationship("User")
 
     def to_dict(self):
-        return dict(id=self.id, kind=self.kind, user=self.user.username, created_at=self.created_at.isoformat(),
+        return dict(id=self.id, kind=self.kind, user=self.user.username, created_at=iso(self.created_at),
                     movie=self.movie.summary() if self.movie else None)
 
 class AuditLog(db.Model):
@@ -129,7 +139,7 @@ class AuditLog(db.Model):
 
     def to_dict(self):
         return dict(id=self.id, actor_id=self.actor_id, action=self.action, detail=self.detail,
-                    created_at=self.created_at.isoformat())
+                    created_at=iso(self.created_at))
         
 class Watched(db.Model):
     __tablename__ = "watched"

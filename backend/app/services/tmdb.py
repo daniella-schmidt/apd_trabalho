@@ -1,9 +1,9 @@
 """Camada de integração com o TMDB. A chave existe apenas no backend."""
 import json, time
-from datetime import datetime
+
 import requests
 from flask import current_app
-from ..models import db, Movie, Genre, img
+from ..models import db, Movie, Genre, img, utcnow
 
 
 class TMDBError(Exception):
@@ -12,6 +12,19 @@ class TMDBError(Exception):
 
 _cache = {}
 TTL = 600
+MAX_ENTRIES = 500
+
+
+def _store(ck, value):
+    """Grava no cache em memória sem deixá-lo crescer indefinidamente."""
+    if len(_cache) >= MAX_ENTRIES:
+        agora = time.time()
+        for k in [k for k, (t, _) in _cache.items() if agora - t >= TTL]:
+            del _cache[k]
+        while len(_cache) >= MAX_ENTRIES:  # ainda cheio: descarta os mais antigos
+            del _cache[min(_cache, key=lambda k: _cache[k][0])]
+    _cache[ck] = (time.time(), value)
+    return value
 
 
 def get(path, **params):
@@ -28,8 +41,7 @@ def get(path, **params):
         r.raise_for_status()
     except requests.RequestException as e:
         raise TMDBError(str(e))
-    _cache[ck] = (time.time(), r.json())
-    return _cache[ck][1]
+    return _store(ck, r.json())
 
 
 def summary(x):
@@ -51,7 +63,7 @@ def sync(mid):
     m.director = next((c["name"] for c in cr.get("crew", []) if c.get("job") == "Director"), None)
     m.cast_json = json.dumps([{"name": c["name"], "character": c.get("character"),
                                "photo": img(c.get("profile_path"), "w185")} for c in cr.get("cast", [])[:12]])
-    m.fetched_at = datetime.utcnow()
+    m.fetched_at = utcnow()
     db.session.add(m)
     db.session.commit()
     return m

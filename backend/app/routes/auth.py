@@ -1,6 +1,6 @@
 from flask import Blueprint, jsonify, request
 from ..models import db, User, Activity, AuditLog
-from ..schemas import Register, Login
+from ..schemas import Register, Login, body
 from ..security import hash_pw, check_pw, make_token
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
@@ -16,7 +16,7 @@ def _meta(username=""):
 @bp.post("/register")
 def register():
     """Cria uma conta de usuário."""
-    d = Register(**(request.get_json(silent=True) or {}))
+    d = Register(**body())
     if User.query.filter((User.username == d.username) | (User.email == d.email)).first():
         return jsonify(error="Usuário ou e-mail já cadastrado"), 409
     u = User(username=d.username, email=d.email, password_hash=hash_pw(d.password))
@@ -31,7 +31,7 @@ def register():
 @bp.post("/login")
 def login():
     """Autentica e devolve um token JWT (registra sucesso e falha)."""
-    d = Login(**(request.get_json(silent=True) or {}))
+    d = Login(**body())
     u = User.query.filter_by(username=d.username).first()
     if not u or not u.active or not check_pw(u.password_hash, d.password):
         db.session.add(AuditLog(actor_id=u.id if u else None, action="auth.login_failed",

@@ -1,10 +1,10 @@
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import timedelta
 from flask import Blueprint, jsonify, request, g, abort
 from sqlalchemy import func
 from ..models import (db, User, Movie, Genre, Rating, MovieList, Activity, AuditLog,
-                      Like, Watchlist, Watched, Favorite, movie_genres)
-from ..schemas import AdminUserIn
+                      Like, Watchlist, Watched, Favorite, movie_genres, utcnow, iso)
+from ..schemas import AdminUserIn, body
 from ..security import auth_required
 
 bp = Blueprint("admin", __name__, url_prefix="/api/admin")
@@ -48,7 +48,7 @@ def analytics():
     """Dados do dashboard: totais, séries diárias, rankings, distribuições e mapa de calor."""
     days = min(max(request.args.get("days", 30, type=int), 7), 365)
     tz = request.args.get("tz", 0, type=int)  # getTimezoneOffset() do navegador (minutos)
-    since = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days - 1)
+    since = utcnow().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days - 1)
     day_list = [(since + timedelta(days=i)).date() for i in range(days)]
 
     def per_day(col, *flt):
@@ -143,7 +143,7 @@ def logins():
         name = names.get(r.actor_id) or p.get("user", "")
         if q and q not in f"{name} {p.get('ip', '')}".lower():
             continue
-        out.append(dict(id=r.id, quando=r.created_at.isoformat(),
+        out.append(dict(id=r.id, quando=iso(r.created_at),
                         status="sucesso" if r.action == LOGIN_OK else "falha",
                         usuario=name, ip=p.get("ip", ""), navegador=_browser(p.get("ua", ""))))
     return jsonify(out[:200])
@@ -167,7 +167,7 @@ def edit_user(uid):
     u = db.session.get(User, uid) or abort(404, "Usuário não encontrado")
     if u.id == g.user.id:
         abort(400, "Você não pode alterar a própria conta")
-    d = AdminUserIn(**(request.get_json(silent=True) or {}))
+    d = AdminUserIn(**body())
     if d.role:
         u.role = d.role
     if d.active is not None:
@@ -200,8 +200,11 @@ def activity():
 @auth_required("admin")
 def lists():
     """Listas de todos os usuários."""
-    return jsonify([dict(id=l.id, name=l.name, owner=db.session.get(User, l.user_id).username,
-                         items=len(l.items)) for l in MovieList.query.order_by(MovieList.id.desc()).limit(200)])
+    ls = MovieList.query.order_by(MovieList.id.desc()).limit(200).all()
+    ids = {l.user_id for l in ls}
+    owners = {u.id: u.username for u in User.query.filter(User.id.in_(ids))} if ids else {}
+    return jsonify([dict(id=l.id, name=l.name, owner=owners.get(l.user_id, "—"), items=len(l.items))
+                    for l in ls])
 
 
 @bp.delete("/lists/<int:lid>")

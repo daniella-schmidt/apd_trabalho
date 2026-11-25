@@ -1,5 +1,5 @@
 # backend/app/seed.py
-from .models import db, User, Genre, Movie
+from .models import db, User, Genre, Movie, Rating, Watched
 from .security import hash_pw
 
 GENRES = {28: "Ação", 12: "Aventura", 16: "Animação", 35: "Comédia", 80: "Crime",
@@ -35,4 +35,11 @@ def seed():
         if not db.session.get(Movie, mid):
             db.session.add(Movie(id=mid, title=t, release_date=d, vote=v,
                                  genres=[db.session.get(Genre, g) for g in gs]))
+
+    # Dados antigos: todo filme com registro no diário precisa constar como visto
+    rated = db.session.query(Rating.user_id, Rating.movie_id).distinct().all()
+    seen = set(db.session.query(Watched.user_id, Watched.movie_id).all())
+    for uid, mid in rated:
+        if (uid, mid) not in seen:
+            db.session.add(Watched(user_id=uid, movie_id=mid))
     db.session.commit()

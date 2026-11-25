@@ -1,7 +1,7 @@
 from flask import Blueprint, jsonify, request, g, abort
-from ..models import (db, User, Movie, Rating, Watchlist, MovieList, ListItem,
+from ..models import (db, User, Movie, Rating, Watchlist, MovieList, ListItem, iso,
                       Activity, Like, Watched, Favorite)
-from ..schemas import RatingIn, ProfileIn, ListIn, ItemIn, FavoritesIn
+from ..schemas import RatingIn, ProfileIn, ListIn, ItemIn, FavoritesIn, body
 from ..security import auth_required
 from ..services import tmdb
 from ..services.tmdb import TMDBError
@@ -34,22 +34,25 @@ def _mark_watched(mid):
 
 
 def _set_like(mid, liked):
+    """Único caminho para alterar curtidas. A tabela Like é a fonte de verdade;
+    o registro mais recente do diário acompanha o estado atual."""
     cur = db.session.get(Like, (g.user.id, mid))
     if liked and not cur:
         db.session.add(Like(user_id=g.user.id, movie_id=mid))
         _act("liked", mid)
     elif not liked and cur:
         db.session.delete(cur)
+    last = _latest_rating(mid)
+    if last:
+        last.liked = liked
 
 
 @bp.get("")
 @auth_required()
 def profile():
     u = g.user
-    rated = {r[0] for r in db.session.query(Rating.movie_id).filter_by(user_id=u.id)}
-    seen = {w[0] for w in db.session.query(Watched.movie_id).filter_by(user_id=u.id)}
     return jsonify(**u.to_dict(), counts=dict(
-        films=len(rated | seen),
+        films=Watched.query.filter_by(user_id=u.id).count(),
         watchlist=Watchlist.query.filter_by(user_id=u.id).count(),
         lists=MovieList.query.filter_by(user_id=u.id).count()))
 
@@ -57,7 +60,7 @@ def profile():
 @bp.patch("")
 @auth_required()
 def edit_profile():
-    d = ProfileIn(**(request.get_json(silent=True) or {}))
+    d = ProfileIn(**body())
     if d.bio is not None:
         g.user.bio = d.bio
     if d.avatar_url is not None:
@@ -81,7 +84,7 @@ def favorites():
 @bp.put("/favorites")
 @auth_required()
 def set_favorites():
-    d = FavoritesIn(**(request.get_json(silent=True) or {}))
+    d = FavoritesIn(**body())
     ids = list(dict.fromkeys(d.movie_ids))[:4]  # remove duplicados, limita a 4
     movies = [_movie(i) for i in ids]
     Favorite.query.filter_by(user_id=g.user.id).delete()
@@ -106,36 +109,71 @@ def mark_watched(mid):
 @bp.delete("/movies/<int:mid>/watched")
 @auth_required()
 def unmark_watched(mid):
+    """Desmarca como visto. Bloqueado se houver registros no diário (Watched é a fonte de verdade)."""
+    if Rating.query.filter_by(user_id=g.user.id, movie_id=mid).first():
+        abort(409, "Este filme tem registros no diário; remova-os antes de desmarcar como visto")
     Watched.query.filter_by(user_id=g.user.id, movie_id=mid).delete()
     db.session.commit()
     return "", 204
 
 
+def _latest_rating(mid):
+    return (Rating.query.filter_by(user_id=g.user.id, movie_id=mid)
+            .order_by(Rating.watched_at.desc(), Rating.id.desc()).first())
+
+
+def _save_rating(mid, new_entry):
+    """Grava a avaliação. new_entry=True cria um registro novo no diário (rewatch);
+    False edita o registro mais recente (ou cria, se ainda não houver nenhum)."""
+    _movie(mid)
+    d = RatingIn(**body())
+    r = None if new_entry else _latest_rating(mid)
+    created = r is None
+    if created:
+        liked = bool(d.liked) if d.liked is not None else db.session.get(Like, (g.user.id, mid)) is not None
+        r = Rating(user_id=g.user.id, movie_id=mid, liked=liked)
+        db.session.add(r)
+        _act("rated", mid)
+    r.score, r.review = d.score, d.review or ""
+    _mark_watched(mid)          # avaliar = visto = sai da watchlist
+    if d.liked is not None:
+        _set_like(mid, bool(d.liked))   # também ajusta r.liked (registro mais recente)
+    db.session.commit()
+    return jsonify(log_id=r.id, score=r.score, review=r.review, liked=r.liked), 201 if new_entry else 200
+
+
 @bp.put("/movies/<int:mid>/rating")
 @auth_required()
 def rate(mid):
-    _movie(mid)
-    d = RatingIn(**(request.get_json(silent=True) or {}))
-    liked = bool(d.liked) if d.liked is not None else db.session.get(Like, (g.user.id, mid)) is not None
-    # Novo log no diário a cada avaliação
-    r = Rating(user_id=g.user.id, movie_id=mid, score=d.score, review=d.review or "", liked=liked)
-    db.session.add(r)
-    _mark_watched(mid)          # avaliar = visto = sai da watchlist
-    if d.liked is not None:
-        _set_like(mid, liked)
-    _act("rated", mid)
-    db.session.commit()
-    return jsonify(score=r.score, review=r.review, liked=liked)
+    """Avalia o filme editando o registro mais recente do diário (cria se não houver)."""
+    return _save_rating(mid, new_entry=False)
+
+
+@bp.post("/movies/<int:mid>/rating")
+@auth_required()
+def log_again(mid):
+    """Cria um novo registro no diário (ex.: assistiu de novo)."""
+    return _save_rating(mid, new_entry=True)
 
 
 @bp.delete("/movies/<int:mid>/rating")
 @auth_required()
 def del_rating(mid):
-    r = (Rating.query.filter_by(user_id=g.user.id, movie_id=mid)
-         .order_by(Rating.watched_at.desc()).first())
-    if r:
-        db.session.delete(r)
-        db.session.commit()
+    """Remove TODAS as avaliações do usuário neste filme (o filme continua como visto)."""
+    Rating.query.filter_by(user_id=g.user.id, movie_id=mid).delete()
+    db.session.commit()
+    return "", 204
+
+
+@bp.delete("/ratings/<int:log_id>")
+@auth_required()
+def del_log(log_id):
+    """Remove um registro específico do diário."""
+    r = db.session.get(Rating, log_id)
+    if not r or r.user_id != g.user.id:
+        abort(404, "Registro não encontrado")
+    db.session.delete(r)
+    db.session.commit()
     return "", 204
 
 
@@ -151,7 +189,7 @@ def like_movie(mid):
 @bp.delete("/movies/<int:mid>/like")
 @auth_required()
 def unlike_movie(mid):
-    Like.query.filter_by(user_id=g.user.id, movie_id=mid).delete()
+    _set_like(mid, False)
     db.session.commit()
     return "", 204
 
@@ -180,7 +218,7 @@ def del_watch(mid):
 def ratings():
     rs = Rating.query.filter_by(user_id=g.user.id).order_by(Rating.watched_at.desc()).all()
     return jsonify([dict(**r.movie.summary(), log_id=r.id, score=r.score, review=r.review,
-                         liked=r.liked, watched_at=r.watched_at.isoformat()) for r in rs])
+                         liked=r.liked, watched_at=iso(r.watched_at)) for r in rs])
 
 
 @bp.get("/watchlist")
@@ -208,7 +246,7 @@ def lists():
 @bp.post("/lists")
 @auth_required()
 def new_list():
-    d = ListIn(**(request.get_json(silent=True) or {}))
+    d = ListIn(**body())
     l = MovieList(user_id=g.user.id, name=d.name, description=d.description)
     db.session.add(l)
     _act("list_created")
@@ -222,7 +260,7 @@ def add_item(lid):
     l = db.session.get(MovieList, lid)
     if not l or l.user_id != g.user.id:
         abort(404)
-    mid = ItemIn(**(request.get_json(silent=True) or {})).movie_id
+    mid = ItemIn(**body()).movie_id
     _movie(mid)
     if not db.session.get(ListItem, (lid, mid)):
         db.session.add(ListItem(list_id=lid, movie_id=mid, position=len(l.items)))
