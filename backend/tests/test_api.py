@@ -193,3 +193,40 @@ def test_put_keeps_liked_when_not_sent(client):
     client.put("/api/me/movies/603/rating", json={"score": 4}, headers=h)
     assert client.get("/api/me/ratings", headers=h).json[0]["liked"] is True
     assert client.get("/api/movies/603", headers=h).json["user"]["liked"] is True
+
+
+# ---------- B10: login por e-mail ----------
+def test_login_with_email_case_insensitive(client):
+    for ident in ("demo", "demo@cinelog.dev", "Demo@Cinelog.DEV", " demo@cinelog.dev "):
+        r = client.post("/api/auth/login", json={"username": ident, "password": "demo12345"})
+        assert r.status_code == 200, ident
+    assert client.post("/api/auth/login", json={"username": "demo@cinelog.dev", "password": "x"}).status_code == 401
+    # e-mail é salvo em minúsculas e o duplicado com outra caixa é barrado
+    r = client.post("/api/auth/register", json={"username": "bia", "email": "Bia@X.com", "password": "senha1234"})
+    assert r.status_code == 201 and r.json["user"]["email"] == "bia@x.com"
+    assert client.post("/api/auth/register", json={"username": "bia2", "email": "BIA@x.com",
+                                                   "password": "senha1234"}).status_code == 409
+
+
+# ---------- B11: busca com texto respeita sort=rating ----------
+def test_text_search_sorted_by_rating(client, monkeypatch):
+    from app.services import tmdb
+    fake = {"results": [{"id": i, "title": f"F{i}", "vote_average": v} for i, v in ((1, 6.1), (2, 8.7), (3, 7.4))]}
+    monkeypatch.setattr(tmdb, "get", lambda path, **kw: fake)
+    votes = [r["vote"] for r in client.get("/api/movies/?q=f&sort=rating").json["results"]]
+    assert votes == [8.7, 7.4, 6.1]
+    assert [r["id"] for r in client.get("/api/movies/?q=f").json["results"]] == [1, 2, 3]
+
+
+# ---------- B12: filme inexistente no TMDB é 404, não 502 ----------
+def test_tmdb_404_is_not_found(monkeypatch):
+    from app.services import tmdb
+    app = create_app({"SQLALCHEMY_DATABASE_URI": "sqlite://", "TESTING": True, "TMDB_API_KEY": "x"})
+    c = app.test_client()
+    resp = type("R", (), {"status_code": 404, "raise_for_status": lambda self: None})()
+    monkeypatch.setattr(tmdb.requests, "get", lambda *a, **k: resp)
+    monkeypatch.setattr(tmdb, "_cache", {})
+    r = c.get("/api/movies/999999999")
+    assert r.status_code == 404 and r.json["error"] == "Filme não encontrado"
+    h = auth(c, "demo", "demo12345")
+    assert c.put("/api/me/movies/999999999/watchlist", headers=h).status_code == 404

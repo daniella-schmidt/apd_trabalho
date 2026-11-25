@@ -4,7 +4,7 @@ from flask_cors import CORS
 from pydantic import ValidationError
 from werkzeug.exceptions import HTTPException
 from .models import db, AuditLog
-from .services.tmdb import TMDBError
+from .services.tmdb import TMDBError, TMDBNotFound
 
 
 class JsonFormatter(logging.Formatter):
@@ -66,6 +66,10 @@ def create_app(cfg=None):
     def _tmdb(e):
         app.logger.warning("tmdb_unavailable", extra={"extra_data": {"detail": str(e)}})
         return jsonify(error="Serviço TMDB indisponível", detail=str(e)), 502
+
+    @app.errorhandler(TMDBNotFound)
+    def _tmdb_404(e):
+        return jsonify(error="Filme não encontrado"), 404
 
     @app.errorhandler(HTTPException)
     def _http(e):

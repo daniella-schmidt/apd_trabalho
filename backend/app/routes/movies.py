@@ -45,6 +45,8 @@ def search():
             res = [tmdb.summary(x) for x in data]
             if genre:
                 res = [r for r in res if genre in r["genre_ids"]]
+            if sort == "rating":  # /search do TMDB não ordena; ordena aqui
+                res.sort(key=lambda r: r["vote"], reverse=True)
         else:
             data = tmdb.get("/discover/movie", with_genres=genre, primary_release_year=year,
                             sort_by="vote_average.desc" if sort == "rating" else "popularity.desc",

@@ -10,6 +10,10 @@ class TMDBError(Exception):
     pass
 
 
+class TMDBNotFound(TMDBError):
+    """O TMDB respondeu 404: o recurso não existe (não é indisponibilidade)."""
+
+
 _cache = {}
 TTL = 600
 MAX_ENTRIES = 500
@@ -38,6 +42,8 @@ def get(path, **params):
     try:
         r = requests.get(current_app.config["TMDB_BASE_URL"] + path, timeout=6,
                          params={"api_key": key, "language": "pt-BR", **params})
+        if r.status_code == 404:
+            raise TMDBNotFound("Não encontrado no TMDB")
         r.raise_for_status()
     except requests.RequestException as e:
         raise TMDBError(str(e))
