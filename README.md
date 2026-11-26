@@ -158,8 +158,6 @@ erDiagram
 *   Docker (opcional, para execução via containers)
 *   **Chave TMDB:** Crie uma conta em [themoviedb.org](https://www.themoviedb.org/), acesse Configurações > API e copie a *API Key (v3)*.
 
-> ⚠️ **Aviso de Migração Importante:** Devido a alterações recentes no banco (adição de `avatar_url`, `liked` e remoção de restrição única em `ratings`), se você possui um banco antigo, **você deve deletá-lo** para que o SQLAlchemy recrie a estrutura corretamente (o projeto não utiliza Alembic).
-> Execute: `rm backend/instance/cinelog.db`
 
 ### Opção 1: Via Docker Compose
 ```bash
@@ -175,12 +173,12 @@ Windows (PowerShell):
 ```powershell
 cd backend
 python -m venv .venv
-.venv\Scripts\activate
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env          # edite o .env e informe TMDB_API_KEY
-$env:DATABASE_URL="sqlite:///cinelog.db"   # opcional: SQLite local, sem Postgres
+$env:DATABASE_URL="sqlite:///cinelog.db"   # opcional: SQLite local, sem Postgres do Docker
 $env:TMDB_API_KEY="sua_chave"
-python -m flask --app wsgi init-db         # cria as tabelas e o seed
+python -m flask --app wsgi init-db         # cria as tabelas e o seed, se quiser
 python -m flask --app wsgi run --port 5000
 ```
 
@@ -190,6 +188,7 @@ cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env            # edite o .env e informe TMDB_API_KEY
+$env:DATABASE_URL="sqlite:///cinelog.db"
 export $(grep -v '^#' .env | xargs)
 flask --app wsgi init-db
 flask --app wsgi run --port 5000
