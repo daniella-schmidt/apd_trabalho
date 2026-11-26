@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import Poster, { Row } from "../components/Poster";
 import { BarChart } from "../components/Charts";
 import { useConfirm, useToast } from "../components/Feedback";
+import SessionInfo from "../components/SessionInfo";
 
 const MAX_FAVS = 4;
 const TABS: [string, string][] = [
@@ -387,6 +388,8 @@ export default function Profile() {
                 {ratings.length === 0 && <li><span className="muted small">Nenhum registro no diário.</span></li>}
               </ul>
             </section>
+
+            <SessionInfo />
           </aside>
         )}
       </div>

@@ -1,7 +1,7 @@
 # Cinelog: Plataforma de Filmes Distribuída
 
 > **Estudantes:** Daniella Vitória Schmidt e Yuliangel Herrera  
-> **Disciplina:** Aplicações Distribuídos  
+> **Disciplina:** Aplicações Distribuídas  
 > **Ambiente Recomendado:** VS Code
 
 ---
@@ -23,20 +23,21 @@
 ## Sobre o Projeto
 O **Cinelog** é uma plataforma web para registro e catalogação de filmes, inspirada em aplicações como o Letterboxd. O sistema permite que usuários criem contas, avaliem filmes, mantenham um diário de sessões, criem listas personalizadas e gerenciem seus favoritos, além de contar com um painel administrativo completo para auditoria e análise de dados (analytics).
 
----
+**Alternativa adotada:** o professor autorizou usar uma ideia diferente do exemplo de vendas e bibliotecas diferentes das do roteiro. Por isso o domínio é um diário de filmes (e não o CRUD de vendas) e a stack é Flask no backend e React no frontend (no roteiro: FastAPI e Streamlit). A evolução do roteiro até a **versão 9** foi mantida, como mostra a tabela abaixo.
 
 ## Funcionalidades
 
 ### Conta e sessão
 *   Cadastro e login por **nome de usuário ou e-mail** (o e-mail não diferencia maiúsculas).
 *   Login no padrão **OAuth2 Password** (`POST /api/auth/token`), com **access token** JWT de 15 min e **refresh token** de 7 dias (rotação a cada renovação e detecção de reutilização).
-*   **Sessão controlada pelo backend:** cada login cria uma sessão (`sid`) com limite de **30 min de inatividade**. Logout, inatividade e conta desativada encerram a sessão e revogam os tokens. O app renova o token sozinho e, ao perder a sessão, volta ao login com o aviso correspondente.
+*   **Sessão controlada pelo backend:** cada login cria uma sessão (`sid`) com limite de **30 min de inatividade**. Logout, inatividade e conta desativada encerram a sessão e revogam os tokens. O app renova o token sozinho e, ao perder a sessão, volta ao login com o aviso correspondente (inatividade, refresh token expirado, refresh reutilizado ou conta desativada).
+*   **Painel de sessão** no perfil, com o tempo restante de inatividade, do access token e do refresh token, e um aviso nos últimos 2 minutos antes de encerrar por inatividade.
 *   **Permissões por escopo (scopes):** `registros:*` para usuários e `admin:*` e `auditoria:read` para administradores. Sem login a API responde 401; sem permissão, 403.
 
 ### Catálogo
-*   Home com destaques (em alta, populares, mais bem avaliados e em cartaz).
+*   Home com carrossel de destaques da semana (em alta, com populares como alternativa), sinopse, nota do TMDB e atalho para avaliar. O catálogo completo fica na aba Filmes.
 *   Busca por título com filtros de gênero, ano e ordenação (popularidade ou nota), inclusive quando há texto na busca.
-*   Página do filme com sinopse, elenco, direção e gêneros. Um filme inexistente mostra "Filme não encontrado".
+*   Página do filme com sinopse, elenco (até 12 nomes), direção e gêneros. Um filme inexistente mostra "Filme não encontrado".
 *   **Modo degradado:** se o TMDB estiver indisponível (ou a chave for inválida), a busca e a home usam os filmes já salvos no banco local e exibem um aviso.
 
 ### Registro de filmes
@@ -60,10 +61,10 @@ O **Cinelog** é uma plataforma web para registro e catalogação de filmes, ins
     *   **Listas:** criar, abrir, remover filmes e excluir listas. Os filmes são adicionados pela página de cada filme.
 
 ### Painel administrativo (`/admin`)
-*   Dashboard com indicadores, séries diárias, rankings, mapa de calor de atividade e falhas de login por IP e por conta.
+*   Dashboard com indicadores, séries diárias, rankings, dispersão de avaliações x nota média, mapa de calor de atividade e falhas de login por IP e por conta.
 *   Histórico de logins (sucesso e falha, com IP e navegador), usuários, listas, auditoria e erros, atividades e exportação em CSV.
 *   Desativar e reativar usuários, alterar o papel (usuário/admin) e excluir listas. As ações destrutivas pedem confirmação e ficam registradas na auditoria.
-*   **Auditoria de sessão (`GET /api/auditoria`, escopo `auditoria:read`):** login, falha de login, refresh, logout, sessão expirada, acesso negado e ações sobre os registros, sempre com o `sid`.
+*   **Auditoria (`GET /api/auditoria`, escopo `auditoria:read`):** login, falha de login, refresh, reutilização de refresh, logout, sessão expirada por inatividade, acesso negado (falta de permissão, token ausente ou token inválido) e as operações de criação, edição e exclusão (avaliações, visto, curtidas, watchlist, listas, favoritos e perfil), com o `sid` quando há sessão. A expiração normal do access token não é registrada como tentativa inválida.
 
 ### Experiência
 *   Confirmações e avisos com diálogos e *toasts* próprios do app, sem `alert()`/`confirm()` do navegador.
@@ -73,7 +74,7 @@ O **Cinelog** é uma plataforma web para registro e catalogação de filmes, ins
 ## Tecnologias Utilizadas
 
 ### **Backend**
-*   **Flask + SQLAlchemy + Pydantic + PyJWT:** Flask foi escolhido por ser leve e explícito (blueprints, serviços). O Pydantic é usado para validação rigorosa de entradas, enquanto o JWT (access token curto + refresh token) faz a autenticação, e as sessões ficam no banco, o que mantém a API escalável e permite revogar o acesso.
+*   **Flask + SQLAlchemy + Pydantic + PyJWT** (versões fixas em `backend/requirements.txt`): Flask foi escolhido por ser leve e explícito (blueprints, serviços). O Pydantic é usado para validação rigorosa de entradas, enquanto o JWT (access token curto + refresh token) faz a autenticação, e as sessões ficam no banco, o que mantém a API escalável e permite revogar o acesso.
 *   **PostgreSQL:** Banco de dados relacional (utiliza SQLite em ambiente de testes).
 *   **Cache:** Sem Redis. O cache é feito em memória (TTL de 10 minutos) e em banco (filmes sincronizados por 7 dias), o que é suficiente para o porte do projeto.
 
@@ -136,7 +137,9 @@ erDiagram
   USERS ||--o{ FAVORITES : "escolhe (máx. 4)"
   USERS ||--o{ LISTS : cria
   USERS ||--o{ ACTIVITIES : gera
-  USERS ||--o{ AUDIT_LOGS : "age como admin"
+  USERS ||--o{ SESSIONS : "abre (sid)"
+  SESSIONS ||--o{ REFRESH_TOKENS : "emite (rotação)"
+  USERS |o--o{ AUDIT_LOGS : "origina eventos"
   MOVIES ||--o{ RATINGS : recebe
   MOVIES ||--o{ LIKES : recebe
   MOVIES ||--o{ WATCHLIST : "está em"
@@ -146,6 +149,59 @@ erDiagram
   MOVIES ||--o{ LIST_ITEMS : "aparece em"
   MOVIES }o--o{ GENRES : "movie_genres"
   MOVIES ||--o{ ACTIVITIES : referencia
+
+  USERS {
+    int id PK
+    string username UK
+    string email UK
+    string password_hash
+    string role "user ou admin"
+    bool active
+    string bio
+    string avatar_url
+    datetime created_at
+  }
+  MOVIES {
+    int id PK "id do TMDB"
+    string title
+    string release_date
+    int runtime
+    float vote
+    string director
+    datetime fetched_at
+  }
+  RATINGS {
+    int id PK
+    int user_id FK
+    int movie_id FK
+    float score "0,5 a 5"
+    text review
+    bool liked
+    datetime watched_at
+  }
+  SESSIONS {
+    string id PK "sid"
+    int user_id FK
+    string scope
+    datetime last_activity
+    datetime ended_at
+    string end_reason
+  }
+  REFRESH_TOKENS {
+    int id PK
+    string sid FK
+    string token_hash UK "SHA-256"
+    datetime expires_at
+    datetime revoked_at
+    int replaced_by
+  }
+  AUDIT_LOGS {
+    int id PK
+    int actor_id FK
+    string action
+    string detail
+    datetime created_at
+  }
 ```
 
 ---
@@ -187,8 +243,8 @@ Linux/Mac:
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env            # edite o .env e informe TMDB_API_KEY
-$env:DATABASE_URL="sqlite:///cinelog.db"
+cp .env.example .env            # edite o .env e informe TMDB_API_KEY e SECRET_KEY
+export DATABASE_URL="sqlite:///cinelog.db"   # opcional: SQLite local, sem Postgres do Docker
 export $(grep -v '^#' .env | xargs)
 flask --app wsgi init-db
 flask --app wsgi run --port 5000
@@ -206,8 +262,8 @@ Acesse `http://localhost:5173`. O frontend encaminha `/api` para a API em `local
 | Variável | Padrão | Função |
 |---|---|---|
 | `TMDB_API_KEY` | (vazio) | Chave do TMDB; sem ela o app usa o banco local |
-| `DATABASE_URL` | `sqlite:///cinelog.db` | Banco de dados |
-| `SECRET_KEY` | `dev-secret-change-me` | Assinatura dos JWT (**troque em produção**) |
+| `DATABASE_URL` | `sqlite:///cinelog.db` | Banco de dados. Para PostgreSQL com o driver psycopg 3 use `postgresql+psycopg://usuario:senha@host:5432/banco` |
+| `SECRET_KEY` | `dev-secret-change-me` | Assinatura dos JWT (**troque em produção**; com o valor padrão a API registra um aviso no log) |
 | `ACCESS_MINUTES` | 15 | Validade do access token |
 | `REFRESH_DAYS` | 7 | Validade do refresh token |
 | `INACTIVITY_MINUTES` | 30 | Limite de inatividade da sessão |
@@ -224,8 +280,8 @@ Com `AUTO_INIT=1` a API cria as tabelas e o seed ao iniciar. Com vários workers
 *   **Usuário Padrão:** Usuário `demo` | Senha `demo12345`
 
 ### Testes e Documentação
-*   **Testes do Backend:** `cd backend && pytest`
-*   **Documentação da API:** `http://localhost:5000/api/docs` (lista em JSON de todas as rotas, com métodos e descrição)
+*   **Testes do Backend:** `cd backend && pytest`. Cobrem cadastro, validação, diário, visto, curtidas, listas e admin (`test_api.py`) e as versões 4 a 9 do roteiro (`test_sessao.py`): OAuth2 Password, scopes 401 e 403, refresh com rotação e reutilização, logout, access expirado, inatividade, auditoria e `PATCH` parcial.
+*   **Documentação da API:** `http://localhost:5000/api/docs` (lista em JSON de todas as rotas, com métodos e descrição; não há Swagger porque o Flask não o gera sozinho)
 
 ---
 
@@ -247,11 +303,6 @@ Com `AUTO_INIT=1` a API cria as tabelas e o seed ao iniciar. Com vários workers
 4.  **Testes só no backend:** O backend tem testes automatizados (`pytest`); o frontend é validado apenas pela checagem de tipos e pelo build (`npm run build`), sem testes de interface.
 
 ---
-
-## Equipe e repositório
-*   Daniella Vitória Schmidt
-*   Yuliangel Herrera
-*   Repositório: _cole aqui a URL do GitHub_
 
 ## Créditos
 *   Dados e imagens: [The Movie Database (TMDB)](https://www.themoviedb.org)

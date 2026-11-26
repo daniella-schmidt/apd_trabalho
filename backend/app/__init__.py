@@ -40,6 +40,8 @@ def create_app(cfg=None):
     h.setFormatter(JsonFormatter())
     app.logger.handlers = [h]
     app.logger.setLevel(logging.INFO)
+    if app.config["SECRET_KEY"] == "dev-secret-change-me" and not app.config.get("TESTING"):
+        app.logger.warning("SECRET_KEY padrão em uso: defina uma chave própria no .env (tokens podem ser forjados)")
     CORS(app, origins=app.config["CORS_ORIGINS"].split(","))
     db.init_app(app)
 

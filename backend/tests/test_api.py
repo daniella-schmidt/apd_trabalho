@@ -108,7 +108,9 @@ def test_invalid_search_params_do_not_crash(client):
 def test_non_object_json_body_is_400(client):
     assert client.post("/api/auth/login", json=[]).status_code == 400
     assert client.post("/api/auth/login", json="texto").status_code == 400
-    assert client.post("/api/auth/login").status_code == 422  # sem corpo: validação acusa os campos
+    # sem corpo, o login cai no formato de formulário do OAuth2 (V6) e as credenciais vazias são recusadas
+    assert client.post("/api/auth/login").status_code == 401
+    assert client.post("/api/auth/register").status_code == 422  # sem corpo: a validação acusa os campos
 
 
 def test_profile_username_and_avatar_validation(client):

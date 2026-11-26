@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import ReviewModal from "../components/ReviewModal";
 import { useConfirm, useToast } from "../components/Feedback";
 
+
 const runtimeLabel = (mins?: number) => {
   if (!mins) return null;
   const h = Math.floor(mins / 60);
@@ -71,6 +72,11 @@ export default function Film() {
   const released = m.released !== false;
   const estreia = m.release_date ? new Date(m.release_date + "T12:00:00").toLocaleDateString("pt-BR") : "data a confirmar";
   const meta = [m.year, runtimeLabel(m.runtime)].filter(Boolean);
+  // O elenco vem do backend (cast); aceita lista de nomes ou de objetos com `name`
+  const elenco: string[] = (Array.isArray(m.cast) ? m.cast : [])
+    .map((c: any) => (typeof c === "string" ? c : c?.name || ""))
+    .filter(Boolean)
+    .slice(0, 12);
 
   return (
     <article className="fm">
@@ -98,6 +104,13 @@ export default function Film() {
             <h2>Sinopse</h2>
             <p className="over">{m.overview || "Sinopse indisponível."}</p>
           </section>
+
+          {elenco.length > 0 && (
+            <section className="fm-card">
+              <h2>Elenco</h2>
+              <ul className="chips">{elenco.map((n) => <li key={n} className="chip">{n}</li>)}</ul>
+            </section>
+          )}
 
           <section className="fm-card fm-record" aria-labelledby="rec-h">
             <h2 id="rec-h">Seu registro</h2>

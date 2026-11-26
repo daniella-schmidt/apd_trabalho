@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import StarRating from "./StarRating";
 
+
 type Props = {
   movie: any;
   initialScore?: number;

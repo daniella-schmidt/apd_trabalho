@@ -2,7 +2,7 @@ from flask import Blueprint, jsonify, request, g, abort
 from ..models import (db, User, Movie, Rating, Watchlist, MovieList, ListItem, iso,
                       Activity, Like, Watched, Favorite, utcnow)
 from ..schemas import RatingIn, ProfileIn, ListIn, ItemIn, FavoritesIn, body
-from ..security import auth_required, audit, kv
+from ..security import ApiError, auth_required, audit, client_ip, kv
 from ..services import tmdb
 from ..services.tmdb import TMDBError
 
@@ -69,9 +69,10 @@ def profile():
 @auth_required(scopes=["registros:update"])
 def edit_profile():
     d = ProfileIn(**body())
-    if d.bio is not None:
+    enviados = d.model_fields_set  # só altera o que veio no corpo (PATCH parcial não apaga bio/avatar)
+    if "bio" in enviados and d.bio is not None:
         g.user.bio = d.bio
-    if d.avatar_url is not None:
+    if "avatar_url" in enviados and d.avatar_url is not None:
         g.user.avatar_url = d.avatar_url
     if d.username and d.username != g.user.username:
         if User.query.filter(User.username == d.username, User.id != g.user.id).first():
@@ -111,6 +112,7 @@ def mark_watched(mid):
     _released_movie(mid)
     if not db.session.get(Watched, (g.user.id, mid)):
         _act("watched", mid)
+        audit("movie.watched", kv(movie=mid))
     _mark_watched(mid)
     db.session.commit()
     return "", 204
@@ -123,6 +125,7 @@ def unmark_watched(mid):
     if Rating.query.filter_by(user_id=g.user.id, movie_id=mid).first():
         abort(409, "Este filme tem registros no diário; remova-os antes de desmarcar como visto")
     Watched.query.filter_by(user_id=g.user.id, movie_id=mid).delete()
+    audit("movie.unwatched", kv(movie=mid))
     db.session.commit()
     return "", 204
 
@@ -157,6 +160,10 @@ def _save_rating(mid, new_entry):
 @auth_required(scopes=["registros:update"])
 def rate(mid):
     """Avalia o filme editando o registro mais recente do diário (cria se não houver)."""
+    if not _latest_rating(mid) and "registros:create" not in g.scopes:  # criar exige o escopo de criação
+        audit("auth.denied", kv(path=request.path, method=request.method, requer="registros:create", ip=client_ip()),
+              commit=True)
+        raise ApiError(403, "Permissão insuficiente: requer 'registros:create'", "insufficient_scope")
     return _save_rating(mid, new_entry=False)
 
 
@@ -195,6 +202,7 @@ def del_log(log_id):
 def like_movie(mid):
     _released_movie(mid)
     _set_like(mid, True)
+    audit("movie.like", kv(movie=mid))
     db.session.commit()
     return "", 204
 
@@ -203,6 +211,7 @@ def like_movie(mid):
 @auth_required(scopes=["registros:delete"])
 def unlike_movie(mid):
     _set_like(mid, False)
+    audit("movie.unlike", kv(movie=mid))
     db.session.commit()
     return "", 204
 
@@ -214,6 +223,7 @@ def add_watch(mid):
     if not db.session.get(Watchlist, (g.user.id, mid)):
         db.session.add(Watchlist(user_id=g.user.id, movie_id=mid))
         _act("watchlisted", mid)
+        audit("watchlist.add", kv(movie=mid))
         db.session.commit()
     return "", 204
 
@@ -222,6 +232,7 @@ def add_watch(mid):
 @auth_required(scopes=["registros:delete"])
 def del_watch(mid):
     Watchlist.query.filter_by(user_id=g.user.id, movie_id=mid).delete()
+    audit("watchlist.remove", kv(movie=mid))
     db.session.commit()
     return "", 204
 

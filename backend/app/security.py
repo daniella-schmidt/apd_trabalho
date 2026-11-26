@@ -98,7 +98,9 @@ def token_response(u, s, scopes, refresh_raw):
     access = make_access(u, s.id, scopes)
     return dict(access_token=access, token=access,  # `token`: nome antigo, mantido por compatibilidade
                 refresh_token=refresh_raw, token_type="bearer",
-                expires_in=_cfg("ACCESS_MINUTES") * 60, scope=" ".join(scopes), user=u.to_dict())
+                expires_in=_cfg("ACCESS_MINUTES") * 60,
+                refresh_expires_in=_cfg("REFRESH_DAYS") * 86400,  # o frontend usa para mostrar a validade do refresh
+                scope=" ".join(scopes), user=u.to_dict())
 
 
 def start_session(u, requested=None):
@@ -166,26 +168,33 @@ def _touch(s):
         db.session.commit()
 
 
+def _negar(motivo, msg, code):
+    """401 por token ausente ou inválido: fica na auditoria como acesso negado (V9).
+    A expiração normal do access token NÃO passa por aqui (não é tentativa inválida)."""
+    audit("auth.denied", kv(path=request.path, method=request.method, motivo=motivo, ip=client_ip()), commit=True)
+    return ApiError(401, msg, code)
+
+
 def _authenticate(required=True):
     h = request.headers.get("Authorization", "")
     if not h.startswith("Bearer "):
         if required:
-            raise ApiError(401, "Autenticação necessária", "missing_token")
+            raise _negar("token_ausente", "Autenticação necessária", "missing_token")
         return None
-    invalido = ApiError(401, "Token inválido", "invalid_token")
+    invalido = lambda: _negar("token_invalido", "Token inválido", "invalid_token")
     try:
         data = jwt.decode(h[7:], _cfg("SECRET_KEY"), ["HS256"])
         uid = int(data["sub"])
     except jwt.ExpiredSignatureError:
         raise ApiError(401, "Access token expirado", "token_expired")
     except (jwt.PyJWTError, KeyError, ValueError, TypeError):
-        raise invalido
+        raise invalido()
     sid = data.get("sid")
     if data.get("typ") != "access" or not isinstance(sid, str):
-        raise invalido
+        raise invalido()
     s, u = db.session.get(UserSession, sid), db.session.get(User, uid)
     if not s or not u or s.user_id != u.id:
-        raise invalido
+        raise invalido()
     check_session(s)
     if not u.active:
         end_session(s, "desativada")

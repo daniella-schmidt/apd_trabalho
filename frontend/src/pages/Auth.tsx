@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 
+
 interface AuthProps {
   mode: "login" | "register";
 }
@@ -19,9 +20,13 @@ export default function Auth({ mode }: AuthProps) {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const expirou = mode === "login" ? params.get("expirou") : null;
-  const expiredMsg = expirou === "inatividade"
-    ? "Sua sessão foi encerrada por inatividade. Entre novamente."
-    : "Sua sessão expirou. Entre novamente.";
+  const EXPIROU: Record<string, string> = {
+    inatividade: "Sua sessão foi encerrada por inatividade. Entre novamente.",
+    refresh_expirado: "Seu acesso expirou (o refresh token de 7 dias venceu). Entre novamente.",
+    reuso: "Sessão encerrada por segurança: um refresh token foi reutilizado. Entre novamente.",
+    desativada: "Esta conta foi desativada.",
+  };
+  const expiredMsg = EXPIROU[expirou || ""] || "Sua sessão expirou. Entre novamente.";
 
   const isLogin = mode === "login";
 
@@ -85,7 +90,7 @@ export default function Auth({ mode }: AuthProps) {
         const token = data?.access_token || data?.token;
         const userData = data?.user || data;
         if (!token) throw new Error("Resposta de login inválida.");
-        login(token, userData, data?.refresh_token);
+        login(token, userData, data?.refresh_token, data?.refresh_expires_in);
         nav("/me", { replace: true });
       } else {
         const data = await api("/auth/register", {
@@ -95,7 +100,7 @@ export default function Auth({ mode }: AuthProps) {
         const token = data?.access_token || data?.token;
         const userData = data?.user || data;
         if (token) {
-          login(token, userData, data?.refresh_token);
+          login(token, userData, data?.refresh_token, data?.refresh_expires_in);
           nav("/me", { replace: true });
         } else {
           nav("/login", { replace: true });

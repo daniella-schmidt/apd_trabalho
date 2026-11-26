@@ -6,18 +6,28 @@
 
 const ACCESS = "token";
 const REFRESH = "refresh_token";
+const REFRESH_EXP = "refresh_exp"; // instante (ms) estimado em que o refresh token vence
 
 export const getToken = () => localStorage.getItem(ACCESS);
 
-export function saveTokens(access: string, refresh?: string | null) {
+/** `refreshIn` = segundos de validade do refresh token (campo refresh_expires_in da API). */
+export function saveTokens(access: string, refresh?: string | null, refreshIn?: number | null) {
   localStorage.setItem(ACCESS, access);
-  if (refresh) localStorage.setItem(REFRESH, refresh);
+  if (refresh) {
+    localStorage.setItem(REFRESH, refresh);
+    if (refreshIn) localStorage.setItem(REFRESH_EXP, String(Date.now() + refreshIn * 1000));
+  }
 }
 
 export function clearTokens() {
   localStorage.removeItem(ACCESS);
   localStorage.removeItem(REFRESH);
+  localStorage.removeItem(REFRESH_EXP);
 }
+
+/** Vencimento (ms) do access token atual (0 se não houver) e do refresh token (0 se desconhecido). */
+export const accessExpiresAt = () => { const t = getToken(); return t ? expiresAt(t) : 0; };
+export const refreshExpiresAt = () => Number(localStorage.getItem(REFRESH_EXP) || 0);
 
 /** Instante (ms) da última chamada à API: o IdleGuard usa para avisar o backend de que o usuário está ativo. */
 let lastCall = Date.now();
@@ -33,8 +43,18 @@ function expiresAt(token: string): number {
   }
 }
 
+/** Motivo do fim da sessão, mostrado na tela de login (V9: distingue as causas). */
+export type Motivo = "sessao" | "inatividade" | "refresh_expirado" | "reuso" | "desativada";
+const MOTIVOS: Record<string, Motivo> = {
+  session_inactive: "inatividade",
+  refresh_expired: "refresh_expirado",
+  refresh_reused: "reuso",
+  account_disabled: "desativada",
+};
+const motivoDe = (code?: string): Motivo => MOTIVOS[code || ""] || "sessao";
+
 /** Volta ao login limpando a sessão local. `motivo` aparece como aviso na tela de login. */
-export function endSession(motivo = "sessao"): Promise<never> {
+export function endSession(motivo: Motivo = "sessao"): Promise<never> {
   clearTokens();
   if (!window.location.pathname.startsWith("/login")) window.location.assign(`/login?expirou=${motivo}`);
   return new Promise(() => {}); // a página será recarregada; não segue o fluxo
@@ -42,8 +62,10 @@ export function endSession(motivo = "sessao"): Promise<never> {
 
 type Renovacao = "ok" | "negado" | "offline";
 let renovando: Promise<Renovacao> | null = null;
+let motivoRefresh: Motivo = "sessao"; // resposta real do /refresh quando a renovação é negada
 
 async function chamarRefresh(tokenAntigo: string | null): Promise<Renovacao> {
+  motivoRefresh = "sessao";
   // Outra aba pode já ter renovado enquanto esperávamos o lock: nesse caso só reaproveita.
   const atual = getToken();
   if (atual && atual !== tokenAntigo && expiresAt(atual) - Date.now() > 20_000) return "ok";
@@ -55,9 +77,13 @@ async function chamarRefresh(tokenAntigo: string | null): Promise<Renovacao> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: rt }),
     });
-    if (!r.ok) return "negado";
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      motivoRefresh = motivoDe(e.code); // preserva a causa: refresh expirado, reutilizado, inatividade...
+      return "negado";
+    }
     const j = await r.json();
-    saveTokens(j.access_token, j.refresh_token);
+    saveTokens(j.access_token, j.refresh_token, j.refresh_expires_in);
     return "ok";
   } catch {
     return "offline"; // sem rede: mantém os tokens e deixa o erro chegar à tela
@@ -95,7 +121,7 @@ export async function api(path: string, opts: { method?: string; body?: any } = 
 
   // Access token perto de vencer: renova antes, para a chamada não falhar
   if (t && !rotaAuth && expiresAt(t) - Date.now() < 20_000) {
-    if ((await renovar()) === "negado") return endSession("sessao");
+    if ((await renovar()) === "negado") return endSession(motivoRefresh);
   }
 
   let r = await enviar(path, opts);
@@ -104,13 +130,13 @@ export async function api(path: string, opts: { method?: string; body?: any } = 
     const j = await r.clone().json().catch(() => ({}));
     if (j.code === "token_expired") {
       const res = await renovar();
-      if (res === "negado") return endSession("sessao");
+      if (res === "negado") return endSession(motivoRefresh);
       if (res === "offline") throw new Error("Sem conexão com o servidor");
       r = await enviar(path, opts); // repete a chamada com o token novo
     }
     if (r.status === 401) {
       const j2 = await r.clone().json().catch(() => ({}));
-      return endSession(j2.code === "session_inactive" ? "inatividade" : "sessao");
+      return endSession(motivoDe(j2.code));
     }
   }
 

@@ -69,6 +69,7 @@ function Dashboard({ d }: { d: any }) {
           <Kpi label="Novas avaliações" value={p.new_ratings} />
           <Kpi label="Usuários ativos" value={p.active_users} />
           <Kpi label="Logins" value={p.logins_ok} />
+          <Kpi label="Falhas de login" value={p.logins_failed} sub={`${failRate}% dos logins`} warn={failRate >= 30} />
         </div>
       </div>
 
@@ -96,7 +97,19 @@ function Dashboard({ d }: { d: any }) {
           <Card title="Filmes mais avaliados"><HBar data={d.top_movies} /></Card>
           <Card title="Gêneros mais avaliados"><HBar color="#967AA1" data={d.top_genres} /></Card>
           
-          {/* O SEGREDO ESTÁ AQUI: Adicionado o "wide" para ocupar a tela toda */}
+          <Card title="Usuários mais ativos"><HBar color="#967AA1" data={d.top_users} /></Card>
+          <Card title="Avaliações x nota média" sub="Cada ponto é um filme">
+            <Scatter points={d.scatter} xTitle="Nº de avaliações" yTitle="Nota média" />
+          </Card>
+
+          <Card title="Falhas de login por IP" sub="Possível força bruta">
+            <HBar color="#9B1C31" data={d.failed_by_ip} />
+          </Card>
+          <Card title="Falhas de login por conta" sub="Contas mais atacadas">
+            <HBar color="#9B1C31" data={d.failed_by_user} />
+          </Card>
+
+          {/* "wide": o mapa de calor ocupa a largura toda */}
           <Card title="Horários de atividade" sub="Dia da semana x hora" wide>
             <Heatmap matrix={d.heatmap} rows={WEEK} />
           </Card>

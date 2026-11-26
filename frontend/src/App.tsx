@@ -139,7 +139,7 @@ export default function App() {
               <div className="wrap footer-content">
                 <p>
                   <strong>CINELOG</strong>: Projeto acadêmico desenvolvido para a
-                  disciplina de Aplicações Distribuídas.ㅤ     
+                  disciplina de Aplicações Distribuídas.{"\u2003"}
                   UNOESC - Universidade do Oeste de Santa Catarina
                   <span className="footer-separator"> • </span>
                   Campus Videira

@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy import func
 from ..models import db, User, Activity, AuditLog, UserSession, RefreshToken, utcnow
 from ..schemas import Register, Login, RefreshIn, body
@@ -113,7 +113,10 @@ def logout():
     """Encerra a sessão: revoga os refresh tokens e faz o backend recusar os access tokens do `sid`.
     Identifica a sessão pelo refresh token (corpo) ou pelo access token (cabeçalho), mesmo expirado."""
     s = None
-    raw = body().get("refresh_token")
+    d = body()
+    raw = d.get("refresh_token")
+    # O contador do frontend envia reason="inatividade" quando o limite zera: vira "sessão expirada" na auditoria
+    motivo = "inatividade" if d.get("reason") == "inatividade" else "logout"
     if isinstance(raw, str):
         row = RefreshToken.query.filter_by(token_hash=hash_token(raw)).first()
         s = db.session.get(UserSession, row.sid) if row else None
@@ -122,7 +125,11 @@ def logout():
         if h.startswith("Bearer "):
             s = session_from_access(h[7:])
     if s and not s.ended_at:
-        end_session(s, "logout")
-        audit("auth.logout", kv(ip=client_ip(), sid=s.id), actor_id=s.user_id)
+        end_session(s, motivo)
+        if motivo == "inatividade":
+            audit("auth.session_expired", kv(ip=client_ip(), sid=s.id, origem="contador_frontend",
+                                             limite_min=current_app.config["INACTIVITY_MINUTES"]), actor_id=s.user_id)
+        else:
+            audit("auth.logout", kv(ip=client_ip(), sid=s.id), actor_id=s.user_id)
         db.session.commit()
     return "", 204

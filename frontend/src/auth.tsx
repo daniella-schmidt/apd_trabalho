@@ -10,13 +10,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Access token vencido não derruba a sessão: o api() renova com o refresh token.
     if (!getToken()) { clearTokens(); return setReady(true); }
-    api("/me").then(setUser).catch(() => clearTokens()).finally(() => setReady(true));
+    // Só o api() decide encerrar a sessão (401). Falha de rede ou erro 5xx não apaga os tokens.
+    api("/me").then(setUser).catch(() => {}).finally(() => setReady(true));
   }, []);
 
-  const login = (access: string, u: any, refresh?: string) => { saveTokens(access, refresh); setUser(u); };
+  const login = (access: string, u: any, refresh?: string, refreshIn?: number) => {
+    saveTokens(access, refresh, refreshIn);
+    setUser(u);
+  };
 
   // Encerra a sessão no backend (revoga os refresh tokens e invalida o sid) e limpa o navegador.
-  const logout = () => {
+  // `reason="inatividade"` faz o backend registrar a sessão como expirada por inatividade (V9).
+  const logout = (reason?: string) => {
     const refresh = localStorage.getItem("refresh_token");
     const access = getToken();
     if (access || refresh) {
@@ -24,7 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         method: "POST",
         keepalive: true,
         headers: { "Content-Type": "application/json", ...(access ? { Authorization: `Bearer ${access}` } : {}) },
-        body: JSON.stringify({ refresh_token: refresh }),
+        body: JSON.stringify({ refresh_token: refresh, ...(reason ? { reason } : {}) }),
       }).catch(() => {});
     }
     clearTokens();
