@@ -230,3 +230,15 @@ def test_tmdb_404_is_not_found(monkeypatch):
     assert r.status_code == 404 and r.json["error"] == "Filme não encontrado"
     h = auth(c, "demo", "demo12345")
     assert c.put("/api/me/movies/999999999/watchlist", headers=h).status_code == 404
+
+
+# ---------- B13: filmes vistos do perfil ----------
+def test_watched_list_matches_counter(client):
+    h = auth(client, "demo", "demo12345")
+    client.put("/api/me/movies/550/watched", headers=h)                       # visto sem nota
+    client.put("/api/me/movies/603/rating", json={"score": 3}, headers=h)    # avaliado
+    client.post("/api/me/movies/603/rating", json={"score": 5}, headers=h)   # rewatch
+    films = client.get("/api/me/watched", headers=h).json
+    assert sorted(f["id"] for f in films) == [550, 603]                      # sem duplicar
+    assert {f["id"]: f["score"] for f in films} == {550: None, 603: 5}       # nota mais recente
+    assert client.get("/api/me", headers=h).json["counts"]["films"] == len(films)

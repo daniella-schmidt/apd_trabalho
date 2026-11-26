@@ -7,20 +7,61 @@
 ---
 
 ## Sumário
-1. [Sobre o Projeto](#-sobre-o-projeto)
-2. [Tecnologias Utilizadas](#-tecnologias-utilizadas)
-3. [Arquitetura do Sistema](#-arquitetura-do-sistema)
-4. [Estrutura de Pastas](#-estrutura-de-pastas)
-5. [Modelo Conceitual (MER)](#-modelo-conceitual-mer)
-6. [Como Executar o Projeto](#-como-executar-o-projeto)
-7. [Como este projeto demonstra Sistemas Distribuídos](#-como-este-projeto-demonstra-sistemas-distribuídos)
-8. [Limitações Conhecidas](#-limitações-conhecidas)
-9. [Créditos e Licença](#-créditos-e-licença)
+1. [Sobre o Projeto](#sobre-o-projeto)
+2. [Funcionalidades](#funcionalidades)
+3. [Tecnologias Utilizadas](#tecnologias-utilizadas)
+4. [Arquitetura do Sistema](#arquitetura-do-sistema)
+5. [Estrutura de Pastas](#estrutura-de-pastas)
+6. [Modelo Conceitual (MER)](#modelo-conceitual-mer)
+7. [Como Executar o Projeto](#como-executar-o-projeto)
+8. [Como este projeto demonstra Sistemas Distribuídos](#como-este-projeto-demonstra-sistemas-distribuídos)
+9. [Limitações Conhecidas](#️-limitações-conhecidas)
+10. [Créditos](#créditos)
 
 ---
 
 ## Sobre o Projeto
 O **Cinelog** é uma plataforma web para registro e catalogação de filmes, inspirada em aplicações como o Letterboxd. O sistema permite que usuários criem contas, avaliem filmes, mantenham um diário de sessões, criem listas personalizadas e gerenciem seus favoritos, além de contar com um painel administrativo completo para auditoria e análise de dados (analytics).
+
+---
+
+## Funcionalidades
+
+### Conta e sessão
+*   Cadastro e login por **nome de usuário ou e-mail** (o e-mail não diferencia maiúsculas).
+*   Sessão via JWT válida por 12h. Quando o token expira ou a conta é desativada, o app encerra a sessão e volta ao login com o aviso "Sua sessão expirou".
+
+### Catálogo
+*   Home com destaques (em alta, populares, mais bem avaliados e em cartaz).
+*   Busca por título com filtros de gênero, ano e ordenação (popularidade ou nota), inclusive quando há texto na busca.
+*   Página do filme com sinopse, elenco, direção e gêneros. Um filme inexistente mostra "Filme não encontrado".
+*   **Modo degradado:** se o TMDB estiver indisponível (ou a chave for inválida), a busca e a home usam os filmes já salvos no banco local e exibem um aviso.
+
+### Registro de filmes
+*   **Visto, Curtir e Watchlist** na página do filme. Avaliar um filme marca como visto e o tira da watchlist.
+*   **Diário com nota (0,5 a 5), review e curtida:**
+    *   **Editar registro** altera o registro mais recente.
+    *   **Registrar de novo** cria uma nova entrada no diário (assistiu outra vez).
+    *   **Remover avaliação** apaga todos os registros do filme, com confirmação. O filme continua marcado como visto.
+*   Um filme com registros no diário não pode ser desmarcado como visto. É preciso remover os registros antes.
+
+### Perfil
+*   Bio, avatar (URL) e até **4 filmes favoritos**.
+*   Contadores de filmes vistos, watchlist, listas e nota média, mais o histograma das notas.
+*   **Abas:**
+    *   **Perfil:** favoritos, avaliados recentemente e diário recente. No diário, cada entrada pode ser excluída individualmente.
+    *   **Atividade:** linha do tempo com todas as ações (assistiu, avaliou, curtiu, adicionou à watchlist, criou ou alimentou listas).
+    *   **Filmes:** todos os filmes vistos, sem repetição e com a nota mais recente.
+    *   **Watchlist:** filmes guardados para ver.
+    *   **Listas:** criar, abrir, remover filmes e excluir listas. Os filmes são adicionados pela página de cada filme.
+
+### Painel administrativo (`/admin`)
+*   Dashboard com indicadores, séries diárias, rankings, mapa de calor de atividade e falhas de login por IP e por conta.
+*   Histórico de logins (sucesso e falha, com IP e navegador), usuários, listas, auditoria e erros, atividades e exportação em CSV.
+*   Desativar e reativar usuários, alterar o papel (usuário/admin) e excluir listas. As ações destrutivas pedem confirmação e ficam registradas na auditoria.
+
+### Experiência
+*   Confirmações e avisos com diálogos e *toasts* próprios do app, sem `alert()`/`confirm()` do navegador.
 
 ---
 
@@ -70,7 +111,7 @@ cinelog/
 ├── frontend/
 │   ├── src/
 │   │   ├── pages/           # Home, Films, Film, Auth, Profile, Admin
-│   │   ├── components/      # Componentes reutilizáveis (Poster, Charts, etc)
+│   │   ├── components/      # Componentes reutilizáveis (Poster, Charts, ReviewModal, Feedback etc.)
 │   │   ├── api.ts           # Cliente HTTP para consumo da API
 │   │   └── auth.tsx         # Contexto de autenticação
 │   └── package.json
@@ -86,12 +127,16 @@ erDiagram
   USERS ||--o{ RATINGS : "avalia (diário)"
   USERS ||--o{ LIKES : "curte filmes"
   USERS ||--o{ WATCHLIST : guarda
+  USERS ||--o{ WATCHED : "marca como visto"
+  USERS ||--o{ FAVORITES : "escolhe (máx. 4)"
   USERS ||--o{ LISTS : cria
   USERS ||--o{ ACTIVITIES : gera
   USERS ||--o{ AUDIT_LOGS : "age como admin"
   MOVIES ||--o{ RATINGS : recebe
   MOVIES ||--o{ LIKES : recebe
   MOVIES ||--o{ WATCHLIST : "está em"
+  MOVIES ||--o{ WATCHED : "visto por"
+  MOVIES ||--o{ FAVORITES : "favorito de"
   LISTS ||--o{ LIST_ITEMS : contém
   MOVIES ||--o{ LIST_ITEMS : "aparece em"
   MOVIES }o--o{ GENRES : "movie_genres"

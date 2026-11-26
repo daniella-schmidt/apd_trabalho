@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import StarRating from "./StarRating";
 
 type Props = {
@@ -6,11 +7,12 @@ type Props = {
   initialScore?: number;
   initialReview?: string;
   initialLiked?: boolean;
+  heading?: string;
   onClose: () => void;
   onSave: (data: { score: number; review: string; liked: boolean }) => Promise<any> | void;
 };
 
-export default function ReviewModal({ movie, initialScore = 0, initialReview = "", initialLiked = false, onClose, onSave }: Props) {
+export default function ReviewModal({ movie, initialScore = 0, initialReview = "", initialLiked = false, heading = "Registrar filme", onClose, onSave }: Props) {
   const [score, setScore] = useState(initialScore);
   const [review, setReview] = useState(initialReview);
   const [liked, setLiked] = useState(initialLiked);
@@ -28,14 +30,15 @@ export default function ReviewModal({ movie, initialScore = 0, initialReview = "
     try { await onSave({ score, review, liked }); } finally { setSaving(false); }
   };
 
-  return (
+  // Portal no <body>: o transform da animação do <main> quebraria o position: fixed
+  return createPortal(
     <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={`Review de ${movie.title}`}>
         <button className="modal-close" onClick={onClose} aria-label="Fechar">×</button>
         <div className="modal-body">
           {movie.poster && <img className="modal-poster" src={movie.poster} alt={movie.title} />}
           <div className="modal-form">
-            <p className="muted small">Registrar filme</p>
+            <p className="muted small">{heading}</p>
             <h2>{movie.title} <small>{movie.year}</small></h2>
             <textarea placeholder="Escreva sua review..." value={review} maxLength={2000}
               onChange={(e) => setReview(e.target.value)} autoFocus />
@@ -58,6 +61,7 @@ export default function ReviewModal({ movie, initialScore = 0, initialReview = "
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { api, stars } from "../api";
 import { useAuth } from "../auth";
 import ReviewModal from "../components/ReviewModal";
+import { useConfirm, useToast } from "../components/Feedback";
 
 const runtimeLabel = (mins?: number) => {
   if (!mins) return null;
@@ -18,25 +19,17 @@ const Toggle = ({ on, onClick, icon, label, onLabel, busy, cls = "" }: any) => (
   </button>
 );
 
-type Toast = { text: string; kind: "ok" | "err" } | null;
-
 export default function Film() {
   const { id } = useParams();
   const { user } = useAuth();
   const nav = useNavigate();
+  const { confirm, confirmEl } = useConfirm();
+  const { notify, toastEl } = useToast();
   const [m, setM] = useState<any>(null);
   const [lists, setLists] = useState<any[]>([]);
-  const [showReview, setShowReview] = useState(false);
+  const [mode, setMode] = useState<"edit" | "new" | null>(null); // modal: editar o último registro ou criar um novo
   const [loadErr, setLoadErr] = useState("");
-  const [toast, setToast] = useState<Toast>(null);
   const [busy, setBusy] = useState(false);
-  const timer = useRef<number>();
-
-  const notify = (text: string, kind: "ok" | "err" = "ok") => {
-    setToast({ text, kind });
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setToast(null), 3500);
-  };
 
   const load = () =>
     api(`/movies/${id}`).then(setM).catch((e) => setLoadErr(e.message || "Erro ao carregar o filme"));
@@ -47,7 +40,6 @@ export default function Film() {
     load();
     if (user) api("/me/lists").then(setLists).catch(() => {});
     window.scrollTo({ top: 0 });
-    return () => window.clearTimeout(timer.current);
   }, [id, user]);
 
   const needLogin = () => { if (!user) { nav("/login"); return true; } return false; };
@@ -61,8 +53,9 @@ export default function Film() {
   };
 
   const saveReview = (data: { score: number; review: string; liked: boolean }) =>
-    api(`/me/movies/${m.id}/rating`, { method: "PUT", body: data })
-      .then(() => { setShowReview(false); notify("Registro salvo no diário"); return load(); })
+    // PUT edita o registro mais recente; POST cria um novo (assistiu de novo)
+    api(`/me/movies/${m.id}/rating`, { method: mode === "new" ? "POST" : "PUT", body: data })
+      .then(() => { notify(mode === "new" ? "Novo registro adicionado ao diário" : "Registro salvo no diário"); setMode(null); return load(); })
       .catch((e) => notify(e.message || "Não foi possível salvar", "err"));
 
   if (loadErr) return <div className="empty"><h2>Filme não encontrado</h2><p className="error" role="alert">{loadErr}</p><Link to="/films" className="btn">Voltar ao catálogo</Link></div>;
@@ -112,15 +105,21 @@ export default function Film() {
                 <div className="fm-stars" aria-label={`Sua nota: ${u.rating} de 5`}>{stars(Number(u.rating))}</div>
                 {u.review ? <blockquote>{u.review}</blockquote> : <p className="muted">Sem review escrita.</p>}
                 <div className="fm-row">
-                  <button type="button" className="btn" onClick={() => setShowReview(true)}>Editar registro</button>
+                  <button type="button" className="btn" onClick={() => setMode("edit")}>Editar registro</button>
+                  <button type="button" className="btn ghost" onClick={() => setMode("new")}>Registrar de novo</button>
                   <button type="button" className="btn ghost" disabled={busy}
-                    onClick={() => run(api(`/me/movies/${m.id}/rating`, { method: "DELETE" }), "Avaliação removida")}>Remover avaliação</button>
+                    onClick={() => confirm({
+                      title: "Remover sua avaliação?",
+                      text: "Todos os registros deste filme no diário serão apagados. O filme continua marcado como visto.",
+                      label: "Remover avaliação",
+                      run: () => run(api(`/me/movies/${m.id}/rating`, { method: "DELETE" }), "Avaliação removida"),
+                    })}>Remover avaliação</button>
                 </div>
               </>
             ) : (
               <div className="fm-empty">
                 <p className="muted">Você ainda não avaliou este filme.</p>
-                <button type="button" className="btn" onClick={() => setShowReview(true)}>Registrar este filme</button>
+                <button type="button" className="btn" onClick={() => setMode("edit")}>Registrar este filme</button>
               </div>
             )}
           </section>
@@ -137,7 +136,7 @@ export default function Film() {
           <Toggle busy={busy} on={!!u.watchlist} label="Watchlist" onLabel="Na lista"
             icon={<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>}
             onClick={() => !needLogin() && run(api(`/me/movies/${m.id}/watchlist`, { method: u.watchlist ? "DELETE" : "PUT" }), u.watchlist ? "Removido da watchlist" : "Adicionado à watchlist")} />
-          <button type="button" className="fm-act primary" onClick={() => !needLogin() && setShowReview(true)}>
+          <button type="button" className="fm-act primary" onClick={() => !needLogin() && setMode("edit")}>
             <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg>
             <span>{u.rating ? "Editar review" : "Avaliar ou revisar"}</span>
           </button>
@@ -154,14 +153,16 @@ export default function Film() {
         </aside>
       </div>
 
-      <div className="toast-region" aria-live="polite">
-        {toast && <div className={`toast ${toast.kind}`}>{toast.text}</div>}
-      </div>
+      {toastEl}
 
-      {showReview && (
-        <ReviewModal movie={m} initialScore={u.rating ? Number(u.rating) : 0} initialReview={u.review || ""}
-          initialLiked={!!u.liked} onClose={() => setShowReview(false)} onSave={saveReview} />
+      {mode && (
+        <ReviewModal movie={m} initialLiked={!!u.liked} onClose={() => setMode(null)} onSave={saveReview}
+          {...(mode === "new"
+            ? { heading: "Assistiu de novo? Novo registro no diário" }
+            : { heading: u.rating ? "Editar registro" : "Registrar filme",
+                initialScore: u.rating ? Number(u.rating) : 0, initialReview: u.review || "" })} />
       )}
+      {confirmEl}
     </article>
   );
 }

@@ -221,6 +221,17 @@ def ratings():
                          liked=r.liked, watched_at=iso(r.watched_at)) for r in rs])
 
 
+@bp.get("/watched")
+@auth_required()
+def watched():
+    """Filmes vistos (sem repetição), com a nota do registro mais recente do diário."""
+    ws = Watched.query.filter_by(user_id=g.user.id).order_by(Watched.created_at.desc()).all()
+    latest = {}
+    for r in Rating.query.filter_by(user_id=g.user.id).order_by(Rating.watched_at, Rating.id):
+        latest[r.movie_id] = r.score  # o último a sobrescrever é o mais recente
+    return jsonify([dict(**w.movie.summary(), score=latest.get(w.movie_id)) for w in ws])
+
+
 @bp.get("/watchlist")
 @auth_required()
 def watchlist():

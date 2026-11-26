@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { BarChart, Card, Donut, HBar, Heatmap, LineChart, Scatter } from "../components/Charts";
+import { useConfirm, useToast } from "../components/Feedback";
 
 const TABS = [
   { k: "dashboard", t: "Dashboard" },
@@ -106,6 +107,8 @@ function Dashboard({ d }: { d: any }) {
 }
 
 export default function Admin() {
+  const { confirm, confirmEl } = useConfirm();
+  const { notify, toastEl } = useToast();
   const [tab, setTab] = useState("dashboard");
   const [res, setRes] = useState<{ k: string; d: any } | null>(null);
   const [err, setErr] = useState("");
@@ -136,8 +139,38 @@ export default function Admin() {
   
   useEffect(() => { load(); }, [tab, days, status]);
 
-  const patch = (id: number, body: any) => api(`/admin/users/${id}`, { method: "PATCH", body }).then(load).catch((e) => alert(e.message));
-  const delList = (id: number) => confirm("Excluir esta lista?") && api(`/admin/lists/${id}`, { method: "DELETE" }).then(load).catch((e) => alert(e.message));
+  const patch = (id: number, body: any, ok: string) => api(`/admin/users/${id}`, { method: "PATCH", body })
+    .then(() => { notify(ok); return load(); })
+    .catch((e) => notify(e.message || "Não foi possível alterar", "err"));
+
+  const toggleActive = (r: any) => r.active
+    ? confirm({
+        title: `Desativar ${r.username}?`,
+        text: "A pessoa perde o acesso na hora, inclusive a sessão que estiver aberta. Dá para reativar depois.",
+        label: "Desativar",
+        run: () => patch(r.id, { active: false }, `${r.username} foi desativado`),
+      })
+    : patch(r.id, { active: true }, `${r.username} foi reativado`);
+
+  const toggleRole = (r: any) => {
+    const toAdmin = r.role !== "admin";
+    confirm({
+      title: toAdmin ? `Tornar ${r.username} administrador?` : `Remover o acesso de admin de ${r.username}?`,
+      text: toAdmin ? "A pessoa passa a ver este painel, os dados de todos os usuários e as ações de moderação."
+        : "A pessoa deixa de acessar este painel.",
+      label: toAdmin ? "Tornar admin" : "Remover admin",
+      run: () => patch(r.id, { role: toAdmin ? "admin" : "user" }, toAdmin ? `${r.username} agora é admin` : `${r.username} agora é usuário`),
+    });
+  };
+
+  const delList = (r: any) => confirm({
+    title: `Excluir a lista "${r.name}"?`,
+    text: `A lista de ${r.owner} será removida e a ação fica registrada na auditoria. Não pode ser desfeita.`,
+    label: "Excluir lista",
+    run: () => api(`/admin/lists/${r.id}`, { method: "DELETE" })
+      .then(() => { notify("Lista excluída"); return load(); })
+      .catch((e) => notify(e.message || "Não foi possível excluir", "err")),
+  });
   
   const exportCsv = () => {
     const a = document.createElement("a");
@@ -241,17 +274,17 @@ export default function Admin() {
                     <td className="actions-col">
                       {tab === "users" && (
                         <div className="table-actions">
-                          <button className="btn-sm" onClick={() => patch(r.id, { active: !r.active })}>
+                          <button className="btn-sm" onClick={() => toggleActive(r)}>
                             {r.active ? "Desativar" : "Ativar"}
                           </button>
-                          <button className="btn-sm" onClick={() => patch(r.id, { role: r.role === "admin" ? "user" : "admin" })}>
+                          <button className="btn-sm" onClick={() => toggleRole(r)}>
                             {r.role === "admin" ? "Tornar user" : "Tornar admin"}
                           </button>
                         </div>
                       )}
                       {tab === "lists" && (
                         <div className="table-actions">
-                          <button className="btn-sm danger" onClick={() => delList(r.id)}>Excluir</button>
+                          <button className="btn-sm danger" onClick={() => delList(r)}>Excluir</button>
                         </div>
                       )}
                     </td>
@@ -262,6 +295,8 @@ export default function Admin() {
           </div>
         )}
       </main>
+      {confirmEl}
+      {toastEl}
     </div>
   );
 }

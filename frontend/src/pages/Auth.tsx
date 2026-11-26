@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 
@@ -17,6 +17,8 @@ interface FeaturePoster {
 export default function Auth({ mode }: AuthProps) {
   const { login, user } = useAuth();
   const nav = useNavigate();
+  const [params] = useSearchParams();
+  const expired = mode === "login" && params.has("expirou");
 
   const isLogin = mode === "login";
 
@@ -185,7 +187,8 @@ export default function Auth({ mode }: AuthProps) {
             </p>
           </div>
 
-          {error && <div className="error" role="alert">{error}</div>}
+          {error ? <div className="error" role="alert">{error}</div>
+            : expired && <div className="error" role="status">Sua sessão expirou. Entre novamente.</div>}
 
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
             {isLogin ? (

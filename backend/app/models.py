@@ -146,6 +146,7 @@ class Watched(db.Model):
     user_id = db.Column(db.ForeignKey("users.id"), primary_key=True)
     movie_id = db.Column(db.ForeignKey("movies.id"), primary_key=True)
     created_at = db.Column(db.DateTime, default=now)
+    movie = db.relationship("Movie")
 
 class Favorite(db.Model):
     __tablename__ = "favorites"

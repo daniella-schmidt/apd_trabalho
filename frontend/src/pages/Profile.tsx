@@ -4,6 +4,7 @@ import { api, stars } from "../api";
 import { useAuth } from "../auth";
 import Poster, { Row } from "../components/Poster";
 import { BarChart } from "../components/Charts";
+import { useConfirm, useToast } from "../components/Feedback";
 
 const MAX_FAVS = 4;
 const TABS: [string, string][] = [
@@ -20,17 +21,33 @@ function Avatar({ url, name, small }: { url?: string; name: string; small?: bool
   );
 }
 
+// Texto de cada tipo de atividade: [verbo antes do filme, complemento depois]
+const ACT: Record<string, [string, string?]> = {
+  joined: ["entrou no Cinelog"],
+  watched: ["assistiu"],
+  rated: ["avaliou"],
+  liked: ["curtiu"],
+  watchlisted: ["adicionou", "à watchlist"],
+  list_created: ["criou uma nova lista"],
+  list_added: ["adicionou", "a uma lista"],
+};
+
 const Empty = ({ title, text }: { title: string; text: string }) => (
   <div className="empty"><h2>{title}</h2><p className="muted">{text}</p></div>
 );
 
 export default function Profile() {
   const { user, updateUser } = useAuth();
+  const { confirm, confirmEl } = useConfirm();
+  const { notify, toastEl } = useToast();
   const [me, setMe] = useState<any>(user);
   const [ratings, setR] = useState<any[]>([]);
   const [watch, setW] = useState<any[]>([]);
   const [favs, setFavs] = useState<any[]>([]);
   const [lists, setLists] = useState<any[]>([]);
+  const [films, setFilms] = useState<any[]>([]);
+  const [acts, setActs] = useState<any[]>([]);
+  const [openList, setOpenList] = useState<number | null>(null);
   const [tab, setTab] = useState("profile");
   const [loading, setLoading] = useState(true);
   const [formErr, setFormErr] = useState("");
@@ -55,6 +72,8 @@ export default function Profile() {
     api("/me/ratings").then(setR).catch(() => {}).finally(() => setLoading(false));
     api("/me/watchlist").then(setW).catch(() => {});
     api("/me/favorites").then(setFavs).catch(() => {});
+    api("/me/watched").then(setFilms).catch(() => {});
+    api("/me/activity").then(setActs).catch(() => {});
     loadLists();
   };
   useEffect(load, []);
@@ -109,8 +128,25 @@ export default function Profile() {
       .then(() => { setListName(""); setListDesc(""); loadLists(); api("/me").then(setMe).catch(() => {}); })
       .catch((err) => setListErr(err.message || "Não foi possível criar a lista"));
   };
-  const deleteList = (id: number) =>
-    confirm("Excluir esta lista?") && api(`/me/lists/${id}`, { method: "DELETE" }).then(loadLists).catch((e) => alert(e.message));
+  const removeItem = (lid: number, mid: number) =>
+    api(`/me/lists/${lid}/items/${mid}`, { method: "DELETE" })
+      .then(() => { notify("Filme removido da lista"); return loadLists(); })
+      .catch((e) => notify(e.message || "Não foi possível remover", "err"));
+  const deleteList = (l: any) => confirm({
+    title: `Excluir a lista "${l.name}"?`, text: "A lista e seus filmes serão removidos. Essa ação não pode ser desfeita.",
+    label: "Excluir lista",
+    run: () => api(`/me/lists/${l.id}`, { method: "DELETE" })
+      .then(() => { notify("Lista excluída"); load(); })
+      .catch((e) => notify(e.message || "Não foi possível excluir", "err")),
+  });
+  const deleteLog = (r: any) => confirm({
+    title: "Excluir este registro do diário?",
+    text: `${r.title}, ${dateOf(r.watched_at).toLocaleDateString("pt-BR")}. O filme continua marcado como visto.`,
+    label: "Excluir registro",
+    run: () => api(`/me/ratings/${r.log_id}`, { method: "DELETE" })
+      .then(() => { notify("Registro excluído do diário"); load(); })
+      .catch((e) => notify(e.message || "Não foi possível excluir", "err")),
+  });
 
   const avg = useMemo(() => (ratings.length ? ratings.reduce((a, r) => a + Number(r.score || 0), 0) / ratings.length : 0), [ratings]);
   const histogram = useMemo(
@@ -122,6 +158,7 @@ export default function Profile() {
   );
   const dateOf = (iso: string) => new Date(iso);
   const showSide = tab === "profile";
+  const cur = lists.find((l) => l.id === openList); // lista aberta na aba Listas
 
   return (
     <div className="pf">
@@ -225,37 +262,64 @@ export default function Profile() {
                 </div>
               </section>
               {loading ? <div className="grid">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="poster skel" />)}</div>
-                : <Row title="Atividade recente" items={ratings.slice(0, 12)} />}
+                : <Row title="Avaliados recentemente" items={ratings.slice(0, 12)} />}
             </>
           )}
 
           {tab === "activity" && (
-            ratings.length === 0 ? <Empty title="Nenhuma atividade ainda" text="Avalie um filme para ele aparecer aqui." /> : (
+            acts.length === 0 ? <Empty title="Nenhuma atividade ainda" text="Marque, avalie, curta ou guarde um filme para ele aparecer aqui." /> : (
               <ol className="timeline">
-                {ratings.map((r) => (
-                  <li key={r.log_id} className="tl-item">
-                    <time className="feed-time" dateTime={r.watched_at}>
-                      <span className="time">{dateOf(r.watched_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
-                      <span className="date">{dateOf(r.watched_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}</span>
-                    </time>
-                    <div className="tl-body">
-                      {r.poster && <img src={r.poster} alt="" className="feed-poster" />}
-                      <div>
-                        <p className="feed-user">{me.username} assistiu <Link to={`/film/${r.id}`} className="feed-movie">{r.title}</Link></p>
-                        <div className="feed-stars" aria-label={`Nota ${r.score} de 5`}>{stars(r.score)}</div>
-                        {r.review && <p className="tl-review">{r.review}</p>}
+                {acts.map((a) => {
+                  const [verb, rest] = ACT[a.kind] || [a.kind];
+                  return (
+                    <li key={a.id} className="tl-item">
+                      <time className="feed-time" dateTime={a.created_at}>
+                        <span className="time">{dateOf(a.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+                        <span className="date">{dateOf(a.created_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}</span>
+                      </time>
+                      <div className="tl-body">
+                        {a.movie?.poster && <img src={a.movie.poster} alt="" className="feed-poster" />}
+                        <p className="feed-user">
+                          {me.username} {verb}
+                          {a.movie && <> <Link to={`/film/${a.movie.id}`} className="feed-movie">{a.movie.title}</Link></>}
+                          {rest && ` ${rest}`}
+                        </p>
                       </div>
-                    </div>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ol>
             )
           )}
 
-          {tab === "films" && (ratings.length ? <Row title="Todos os filmes" items={ratings} /> : <Empty title="Nenhum filme registrado" text="Os filmes que você avaliar aparecem aqui." />)}
+          {tab === "films" && (films.length ? <Row title="Filmes vistos" items={films} /> : <Empty title="Nenhum filme visto" text="Marque um filme como visto ou avalie para ele aparecer aqui." />)}
           {tab === "watchlist" && (watch.length ? <Row title="Watchlist" items={watch} /> : <Empty title="Watchlist vazia" text="Guarde aqui os filmes que você quer ver." />)}
 
-          {tab === "lists" && (
+          {tab === "lists" && cur && (
+            <section className="block">
+              <div className="list-detail-head">
+                <button type="button" className="btn ghost sm" onClick={() => setOpenList(null)}>← Voltar</button>
+                <div>
+                  <h2 className="sec">{cur.name}</h2>
+                  {cur.description && <p className="muted small">{cur.description}</p>}
+                </div>
+              </div>
+              {listErr && <p className="error" role="alert">{listErr}</p>}
+              {cur.items.length ? (
+                <div className="grid">
+                  {cur.items.map((m: any) => (
+                    <div key={m.id} className="list-item">
+                      <Poster m={m} />
+                      <button type="button" className="btn ghost sm" onClick={() => removeItem(cur.id, m.id)}
+                        aria-label={`Remover ${m.title} da lista`}>Remover</button>
+                    </div>
+                  ))}
+                </div>
+              ) : <Empty title="Lista vazia" text="Adicione filmes pela página de cada filme." />}
+            </section>
+          )}
+
+          {tab === "lists" && !cur && (
             <>
               <form className="list-form" onSubmit={createList}>
                 <label>Nome da lista<input value={listName} onChange={(e) => setListName(e.target.value)} maxLength={80} required placeholder="Ex.: Clássicos para rever" /></label>
@@ -267,17 +331,21 @@ export default function Profile() {
                 <div className="lists-grid">
                   {lists.map((l) => (
                     <article key={l.id} className="list-card">
-                      <div className="list-thumbs">
+                      <button type="button" className="list-thumbs" onClick={() => { setListErr(""); setOpenList(l.id); }}
+                        aria-label={`Abrir lista ${l.name}`}>
                         {Array.from({ length: 4 }).map((_, i) => {
                           const it = l.items?.[i];
                           return it?.poster ? <img key={i} src={it.poster} alt="" loading="lazy" /> : <span key={i} className="thumb-empty" />;
                         })}
-                      </div>
+                      </button>
                       <h3>{l.name}</h3>
                       {l.description && <p className="muted small">{l.description}</p>}
                       <div className="list-foot">
                         <span className="muted small">{l.items?.length || 0} filmes</span>
-                        <button type="button" className="btn ghost sm" onClick={() => deleteList(l.id)} aria-label={`Excluir lista ${l.name}`}>Excluir</button>
+                        <span className="list-actions">
+                          <button type="button" className="btn sm" onClick={() => { setListErr(""); setOpenList(l.id); }}>Abrir</button>
+                          <button type="button" className="btn ghost sm" onClick={() => deleteList(l)} aria-label={`Excluir lista ${l.name}`}>Excluir</button>
+                        </span>
                       </div>
                     </article>
                   ))}
@@ -310,6 +378,8 @@ export default function Profile() {
                       <div className="diary-stars">{stars(r.score)}</div>
                       {r.review && <p className="diary-review">"{r.review}"</p>}
                     </div>
+                    <button type="button" className="diary-del" onClick={() => deleteLog(r)}
+                      aria-label={`Excluir registro de ${r.title}`} title="Excluir registro">×</button>
                   </li>
                 ))}
                 {ratings.length === 0 && <li><span className="muted small">Nenhum registro no diário.</span></li>}
@@ -318,6 +388,8 @@ export default function Profile() {
           </aside>
         )}
       </div>
+      {confirmEl}
+      {toastEl}
     </div>
   );
 }
