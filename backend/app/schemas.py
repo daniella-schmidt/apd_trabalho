@@ -24,6 +24,12 @@ class Register(BaseModel):
 class Login(BaseModel):
     username: str
     password: str
+    scope: str = Field(default="", max_length=300)  # OAuth2: escopos pedidos, separados por espaço
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str = Field(min_length=1, max_length=500)
+
 
 class RatingIn(BaseModel):
     score: float = Field(ge=0.5, le=5)

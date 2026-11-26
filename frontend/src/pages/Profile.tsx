@@ -8,7 +8,7 @@ import { useConfirm, useToast } from "../components/Feedback";
 
 const MAX_FAVS = 4;
 const TABS: [string, string][] = [
-  ["profile", "Perfil"], ["activity", "Atividade"], ["films", "Filmes"], ["watchlist", "Watchlist"], ["lists", "Listas"],
+  ["profile", "Perfil"], ["activity", "Atividade"], ["films", "Filmes"], ["likes", "Curtidos"], ["watchlist", "Watchlist"], ["lists", "Listas"],
 ];
 
 function Avatar({ url, name, small }: { url?: string; name: string; small?: boolean }) {
@@ -46,6 +46,7 @@ export default function Profile() {
   const [favs, setFavs] = useState<any[]>([]);
   const [lists, setLists] = useState<any[]>([]);
   const [films, setFilms] = useState<any[]>([]);
+  const [likes, setLikes] = useState<any[]>([]);
   const [acts, setActs] = useState<any[]>([]);
   const [openList, setOpenList] = useState<number | null>(null);
   const [tab, setTab] = useState("profile");
@@ -73,6 +74,7 @@ export default function Profile() {
     api("/me/watchlist").then(setW).catch(() => {});
     api("/me/favorites").then(setFavs).catch(() => {});
     api("/me/watched").then(setFilms).catch(() => {});
+    api("/me/likes").then(setLikes).catch(() => {});
     api("/me/activity").then(setActs).catch(() => {});
     loadLists();
   };
@@ -293,12 +295,12 @@ export default function Profile() {
           )}
 
           {tab === "films" && (films.length ? <Row title="Filmes vistos" items={films} /> : <Empty title="Nenhum filme visto" text="Marque um filme como visto ou avalie para ele aparecer aqui." />)}
+          {tab === "likes" && (likes.length ? <Row title="Filmes curtidos" items={likes} /> : <Empty title="Nenhum filme curtido" text="Curta um filme na página dele para ele aparecer aqui." />)}
           {tab === "watchlist" && (watch.length ? <Row title="Watchlist" items={watch} /> : <Empty title="Watchlist vazia" text="Guarde aqui os filmes que você quer ver." />)}
 
           {tab === "lists" && cur && (
             <section className="block">
               <div className="list-detail-head">
-                <button type="button" className="btn ghost sm" onClick={() => setOpenList(null)}>← Voltar</button>
                 <div>
                   <h2 className="sec">{cur.name}</h2>
                   {cur.description && <p className="muted small">{cur.description}</p>}

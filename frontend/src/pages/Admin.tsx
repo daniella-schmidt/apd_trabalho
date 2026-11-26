@@ -125,7 +125,7 @@ export default function Admin() {
       case "dashboard": return `/admin/analytics?days=${days}&tz=${new Date().getTimezoneOffset()}`;
       case "logins": return `/admin/logins?status=${status}&q=${e}`;
       case "users": return `/admin/users?q=${e}`;
-      case "logs": return `/admin/logs?action=${e}`;
+      case "logs": return `/auditoria?action=${e}`; // GET /auditoria exige o escopo auditoria:read
       case "lists": return "/admin/lists";
       default: return "/admin/activity";
     }
@@ -181,7 +181,7 @@ export default function Admin() {
   };
 
   const hasSearch = tab === "users" || tab === "logs" || tab === "logins";
-  const placeholder = { users: "Buscar usuário ou e-mail", logs: "Filtrar por ação", logins: "Buscar usuário ou IP" }[tab as string];
+  const placeholder = { users: "Buscar usuário ou e-mail", logs: "Filtrar por ação (ex.: auth., rating., list.)", logins: "Buscar usuário ou IP" }[tab as string];
   const hidden = ["movie"];
 
   return (

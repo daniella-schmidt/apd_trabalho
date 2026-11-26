@@ -4,6 +4,7 @@ from flask_cors import CORS
 from pydantic import ValidationError
 from werkzeug.exceptions import HTTPException
 from .models import db, AuditLog
+from .security import ApiError
 from .services.tmdb import TMDBError, TMDBNotFound
 
 
@@ -11,6 +12,8 @@ class JsonFormatter(logging.Formatter):
     def format(self, r):
         d = {"ts": self.formatTime(r), "level": r.levelname, "msg": r.getMessage()}
         d.update(getattr(r, "extra_data", {}))
+        if r.exc_info:
+            d["exc"] = self.formatException(r.exc_info)
         return json.dumps(d, ensure_ascii=False)
 
 
@@ -25,6 +28,11 @@ def create_app(cfg=None):
         CORS_ORIGINS=os.getenv("CORS_ORIGINS", "http://localhost:5173"),
         SEED=os.getenv("SEED", "1") == "1",
         AUTO_INIT=os.getenv("AUTO_INIT", "1") == "1",
+        # Sessão e tokens (V8/V9)
+        ACCESS_MINUTES=int(os.getenv("ACCESS_MINUTES", "15")),
+        REFRESH_DAYS=int(os.getenv("REFRESH_DAYS", "7")),
+        INACTIVITY_MINUTES=float(os.getenv("INACTIVITY_MINUTES", "30")),
+        ACTIVITY_THROTTLE_S=int(os.getenv("ACTIVITY_THROTTLE_S", "30")),  # evita gravar last_activity a cada request
     )
     if cfg:
         app.config.update(cfg)
@@ -35,8 +43,8 @@ def create_app(cfg=None):
     CORS(app, origins=app.config["CORS_ORIGINS"].split(","))
     db.init_app(app)
 
-    from .routes import auth, movies, me, admin
-    for m in (auth, movies, me, admin):
+    from .routes import auth, movies, me, admin, auditoria
+    for m in (auth, movies, me, admin, auditoria):
         app.register_blueprint(m.bp)
 
     @app.before_request
@@ -57,6 +65,14 @@ def create_app(cfg=None):
             db.session.commit()
         except Exception:
             db.session.rollback()
+
+    @app.errorhandler(ApiError)
+    def _api(e):
+        resp = jsonify(error=e.message, code=e.code)
+        resp.status_code = e.status
+        if e.status == 401:
+            resp.headers["WWW-Authenticate"] = "Bearer"
+        return resp
 
     @app.errorhandler(ValidationError)
     def _val(e):

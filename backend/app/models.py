@@ -154,3 +154,26 @@ class Favorite(db.Model):
     movie_id = db.Column(db.ForeignKey("movies.id"), primary_key=True)
     position = db.Column(db.Integer, default=0)
     movie = db.relationship("Movie")
+
+class UserSession(db.Model):
+    """Sessão controlada pelo backend (V9). O id é o `sid` presente nos tokens."""
+    __tablename__ = "sessions"
+    id = db.Column(db.String(32), primary_key=True)
+    user_id = db.Column(db.ForeignKey("users.id"), nullable=False, index=True)
+    scope = db.Column(db.String(300), default="")          # escopos concedidos no login (V7)
+    created_at = db.Column(db.DateTime, default=now)
+    last_activity = db.Column(db.DateTime, default=now)    # base do limite de inatividade
+    ended_at = db.Column(db.DateTime)
+    end_reason = db.Column(db.String(20))                  # logout | inatividade | desativada | reuso
+
+
+class RefreshToken(db.Model):
+    """Refresh token opaco: só o hash SHA-256 é guardado (V8)."""
+    __tablename__ = "refresh_tokens"
+    id = db.Column(db.Integer, primary_key=True)
+    sid = db.Column(db.ForeignKey("sessions.id"), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), unique=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=now)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    revoked_at = db.Column(db.DateTime)
+    replaced_by = db.Column(db.Integer)                    # id do token que o substituiu na rotação

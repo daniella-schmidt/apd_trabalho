@@ -9,6 +9,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import { useAuth } from "./auth";
+import IdleGuard from "./components/IdleGuard";
 import Home from "./pages/Home";
 import Films from "./pages/Films";
 import Film from "./pages/Film";
@@ -40,6 +41,8 @@ export default function App() {
   if (!ready) return null;
 
   return (
+    <>
+    <IdleGuard />
     <Routes>
       <Route
         path="/admin/*"
@@ -162,5 +165,6 @@ export default function App() {
         }
       />
     </Routes>
+    </>
   );
 }

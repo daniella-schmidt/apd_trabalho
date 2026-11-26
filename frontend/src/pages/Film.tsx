@@ -11,8 +11,9 @@ const runtimeLabel = (mins?: number) => {
   return h > 0 ? `${h}h ${mins % 60}min` : `${mins}min`;
 };
 
-const Toggle = ({ on, onClick, icon, label, onLabel, busy, cls = "" }: any) => (
-  <button type="button" className="fm-act" aria-pressed={on} disabled={busy} onClick={onClick}>
+const Toggle = ({ on, onClick, icon, label, onLabel, busy, locked, cls = "" }: any) => (
+  <button type="button" className="fm-act" aria-pressed={on} disabled={busy || (locked && !on)} onClick={onClick}
+    title={locked && !on ? "Disponível após o lançamento" : undefined}>
     <svg className={`ico ${cls}`} viewBox="0 0 24 24" aria-hidden="true">{icon}</svg>
     <span>{label}</span>
     <span className="state">{on ? onLabel : "Adicionar"}</span>
@@ -67,6 +68,8 @@ export default function Film() {
   );
 
   const u = m.user || {};
+  const released = m.released !== false;
+  const estreia = m.release_date ? new Date(m.release_date + "T12:00:00").toLocaleDateString("pt-BR") : "data a confirmar";
   const meta = [m.year, runtimeLabel(m.runtime)].filter(Boolean);
 
   return (
@@ -116,6 +119,8 @@ export default function Film() {
                     })}>Remover avaliação</button>
                 </div>
               </>
+            ) : !released ? (
+              <p className="muted">Este filme ainda não foi lançado (estreia: {estreia}). Você poderá avaliar, marcar como visto e curtir depois do lançamento.</p>
             ) : (
               <div className="fm-empty">
                 <p className="muted">Você ainda não avaliou este filme.</p>
@@ -127,16 +132,17 @@ export default function Film() {
 
         <aside className="fm-actions" aria-label="Ações do filme">
           <h2>Ações</h2>
-          <Toggle busy={busy} on={!!u.watched} label="Visto" onLabel="Marcado"
+          <Toggle busy={busy} locked={!released} on={!!u.watched} label="Visto" onLabel="Marcado"
             icon={<><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>}
             onClick={() => !needLogin() && run(api(`/me/movies/${m.id}/watched`, { method: u.watched ? "DELETE" : "PUT" }), u.watched ? "Removido dos vistos" : "Marcado como visto")} />
-          <Toggle busy={busy} on={!!u.liked} label="Curtir" onLabel="Curtido" cls="ico-like"
+          <Toggle busy={busy} locked={!released} on={!!u.liked} label="Curtir" onLabel="Curtido" cls="ico-like"
             icon={<path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5C19 15.6 12 20 12 20z" />}
             onClick={() => !needLogin() && run(api(`/me/movies/${m.id}/like`, { method: u.liked ? "DELETE" : "PUT" }), u.liked ? "Curtida removida" : "Filme curtido")} />
           <Toggle busy={busy} on={!!u.watchlist} label="Watchlist" onLabel="Na lista"
             icon={<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>}
             onClick={() => !needLogin() && run(api(`/me/movies/${m.id}/watchlist`, { method: u.watchlist ? "DELETE" : "PUT" }), u.watchlist ? "Removido da watchlist" : "Adicionado à watchlist")} />
-          <button type="button" className="fm-act primary" onClick={() => !needLogin() && setMode("edit")}>
+          {!released && <p className="muted small" role="status">Ainda não lançado (estreia: {estreia}). Só a watchlist está disponível.</p>}
+          <button type="button" className="fm-act primary" disabled={!released} onClick={() => !needLogin() && setMode("edit")}>
             <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg>
             <span>{u.rating ? "Editar review" : "Avaliar ou revisar"}</span>
           </button>

@@ -18,7 +18,10 @@ export default function Auth({ mode }: AuthProps) {
   const { login, user } = useAuth();
   const nav = useNavigate();
   const [params] = useSearchParams();
-  const expired = mode === "login" && params.has("expirou");
+  const expirou = mode === "login" ? params.get("expirou") : null;
+  const expiredMsg = expirou === "inatividade"
+    ? "Sua sessão foi encerrada por inatividade. Entre novamente."
+    : "Sua sessão expirou. Entre novamente.";
 
   const isLogin = mode === "login";
 
@@ -74,18 +77,15 @@ export default function Auth({ mode }: AuthProps) {
     try {
       if (isLogin) {
         const identifier = username.trim() || email.trim();
-        const data = await api("/auth/login", {
+        // OAuth2 Password: credenciais enviadas como formulário para POST /auth/token
+        const data = await api("/auth/token", {
           method: "POST",
-          body: {
-            username: identifier,
-            email: identifier.includes("@") ? identifier : undefined,
-            password,
-          },
+          body: new URLSearchParams({ username: identifier, password }),
         });
         const token = data?.access_token || data?.token;
         const userData = data?.user || data;
         if (!token) throw new Error("Resposta de login inválida.");
-        login(token, userData);
+        login(token, userData, data?.refresh_token);
         nav("/me", { replace: true });
       } else {
         const data = await api("/auth/register", {
@@ -95,7 +95,7 @@ export default function Auth({ mode }: AuthProps) {
         const token = data?.access_token || data?.token;
         const userData = data?.user || data;
         if (token) {
-          login(token, userData);
+          login(token, userData, data?.refresh_token);
           nav("/me", { replace: true });
         } else {
           nav("/login", { replace: true });
@@ -188,7 +188,7 @@ export default function Auth({ mode }: AuthProps) {
           </div>
 
           {error ? <div className="error" role="alert">{error}</div>
-            : expired && <div className="error" role="status">Sua sessão expirou. Entre novamente.</div>}
+            : expirou && <div className="error" role="status">{expiredMsg}</div>}
 
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
             {isLogin ? (

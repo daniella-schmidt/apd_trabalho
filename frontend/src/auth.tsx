@@ -1,31 +1,37 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { api } from "./api";
+import { api, clearTokens, getToken, saveTokens } from "./api";
 const Ctx = createContext<any>(null);
 export const useAuth = () => useContext(Ctx);
 
-// Lê o "exp" do JWT (sem validar a assinatura; quem valida é o backend)
-function isExpired(token: string) {
-  try {
-    const p = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    return typeof p.exp === "number" && p.exp * 1000 < Date.now();
-  } catch {
-    return true;
-  }
-}
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<any>(null);
   const [ready, setReady] = useState(false);
-  
+
   useEffect(() => {
-    const t = localStorage.getItem("token");
-    if (t && isExpired(t)) localStorage.removeItem("token"); // venceu enquanto o app estava fechado
-    if (!localStorage.getItem("token")) return setReady(true);
-    api("/me").then(setUser).catch(() => localStorage.removeItem("token")).finally(() => setReady(true));
+    // Access token vencido não derruba a sessão: o api() renova com o refresh token.
+    if (!getToken()) { clearTokens(); return setReady(true); }
+    api("/me").then(setUser).catch(() => clearTokens()).finally(() => setReady(true));
   }, []);
-  
-  const login = (t: string, u: any) => { localStorage.setItem("token", t); setUser(u); };
-  const logout = () => { localStorage.removeItem("token"); setUser(null); };
-  const updateUser = (u: any) => setUser((prev: any) => ({ ...prev, ...u })); // <-- NOVA FUNÇÃO
+
+  const login = (access: string, u: any, refresh?: string) => { saveTokens(access, refresh); setUser(u); };
+
+  // Encerra a sessão no backend (revoga os refresh tokens e invalida o sid) e limpa o navegador.
+  const logout = () => {
+    const refresh = localStorage.getItem("refresh_token");
+    const access = getToken();
+    if (access || refresh) {
+      fetch("/api/auth/logout", {
+        method: "POST",
+        keepalive: true,
+        headers: { "Content-Type": "application/json", ...(access ? { Authorization: `Bearer ${access}` } : {}) },
+        body: JSON.stringify({ refresh_token: refresh }),
+      }).catch(() => {});
+    }
+    clearTokens();
+    setUser(null);
+  };
+
+  const updateUser = (u: any) => setUser((prev: any) => ({ ...prev, ...u }));
 
   return <Ctx.Provider value={{ user, ready, login, logout, updateUser }}>{children}</Ctx.Provider>;
 }
