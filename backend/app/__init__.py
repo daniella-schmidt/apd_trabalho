@@ -17,6 +17,7 @@ class JsonFormatter(logging.Formatter):
 def create_app(cfg=None):
     app = Flask(__name__)
     app.url_map.strict_slashes = False
+    app.json.sort_keys = False  # mantém a ordem dos campos (as tabelas do admin seguem essa ordem)
     app.config.update(
         SQLALCHEMY_DATABASE_URI=os.getenv("DATABASE_URL", "sqlite:///cinelog.db"),
         SECRET_KEY=os.getenv("SECRET_KEY", "dev-secret-change-me"),
@@ -25,6 +26,10 @@ def create_app(cfg=None):
         CORS_ORIGINS=os.getenv("CORS_ORIGINS", "http://localhost:5173"),
         SEED=os.getenv("SEED", "1") == "1",
         AUTO_INIT=os.getenv("AUTO_INIT", "1") == "1",
+        # Sessão: validade do access token (min), do refresh token (dias) e limite de inatividade (min)
+        ACCESS_TOKEN_MINUTES=int(os.getenv("ACCESS_TOKEN_MINUTES", "15")),
+        REFRESH_TOKEN_DAYS=int(os.getenv("REFRESH_TOKEN_DAYS", "7")),
+        SESSION_IDLE_MINUTES=int(os.getenv("SESSION_IDLE_MINUTES", "30")),
     )
     if cfg:
         app.config.update(cfg)
@@ -35,8 +40,8 @@ def create_app(cfg=None):
     CORS(app, origins=app.config["CORS_ORIGINS"].split(","))
     db.init_app(app)
 
-    from .routes import auth, movies, me, admin
-    for m in (auth, movies, me, admin):
+    from .routes import auth, movies, me, admin, audit
+    for m in (auth, movies, me, admin, audit):
         app.register_blueprint(m.bp)
 
     @app.before_request
@@ -53,7 +58,7 @@ def create_app(cfg=None):
     def _audit(action, detail):
         try:
             db.session.rollback()
-            db.session.add(AuditLog(action=action, detail=detail[:500]))
+            db.session.add(AuditLog(action=action, detail=detail[:500], result="falha"))
             db.session.commit()
         except Exception:
             db.session.rollback()
@@ -73,7 +78,11 @@ def create_app(cfg=None):
 
     @app.errorhandler(HTTPException)
     def _http(e):
-        return jsonify(error=e.description), e.code
+        resp = jsonify(error=e.description)
+        resp.status_code = e.code
+        if e.code in (401, 403) and g.get("www_authenticate"):
+            resp.headers["WWW-Authenticate"] = g.www_authenticate
+        return resp
 
     @app.errorhandler(Exception)
     def _any(e):
@@ -92,7 +101,9 @@ def create_app(cfg=None):
                         for r in app.url_map.iter_rules() if r.rule.startswith("/api")])
 
     def init_db():
+        from .models import upgrade_schema
         db.create_all()
+        upgrade_schema()
         if app.config["SEED"]:
             from .seed import seed
             seed()

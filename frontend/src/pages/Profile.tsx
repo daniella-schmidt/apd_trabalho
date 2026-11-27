@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import Poster, { Row } from "../components/Poster";
 import { BarChart } from "../components/Charts";
 import { useConfirm, useToast } from "../components/Feedback";
+import SessionCard from "../components/SessionCard";
 
 const MAX_FAVS = 4;
 const TABS: [string, string][] = [
@@ -357,6 +358,7 @@ export default function Profile() {
 
         {showSide && (
           <aside className="pf-side">
+            <SessionCard />
             <section className="pf-card">
               <h3>Watchlist <span>{watch.length}</span></h3>
               {watch.length ? <div className="mini-grid">{watch.slice(0, 4).map((m) => <Poster key={m.id} m={m} />)}</div> : <p className="muted small">Nada na watchlist.</p>}

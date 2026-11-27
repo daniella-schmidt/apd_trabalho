@@ -5,7 +5,7 @@ from sqlalchemy import func
 from ..models import (db, User, Movie, Genre, Rating, MovieList, Activity, AuditLog,
                       Like, Watchlist, Watched, Favorite, movie_genres, utcnow, iso)
 from ..schemas import AdminUserIn, body
-from ..security import auth_required
+from ..security import auth_required, audit, revoke_user_sessions
 
 bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 LOGIN_OK, LOGIN_FAIL = "auth.login_ok", "auth.login_failed"
@@ -33,7 +33,7 @@ def _browser(ua):
 
 
 @bp.get("/stats")
-@auth_required("admin")
+@auth_required("admin:read")
 def stats():
     """Indicadores simples (mantido por compatibilidade)."""
     return jsonify(users=User.query.count(), movies=Movie.query.count(), ratings=Rating.query.count(),
@@ -43,7 +43,7 @@ def stats():
 
 
 @bp.get("/analytics")
-@auth_required("admin")
+@auth_required("admin:read")
 def analytics():
     """Dados do dashboard: totais, séries diárias, rankings, distribuições e mapa de calor."""
     days = min(max(request.args.get("days", 30, type=int), 7), 365)
@@ -128,7 +128,7 @@ def analytics():
 
 
 @bp.get("/logins")
-@auth_required("admin")
+@auth_required("admin:read")
 def logins():
     """Histórico de logins (status: all|ok|failed, q: usuário ou IP)."""
     status = request.args.get("status", "all")
@@ -150,7 +150,7 @@ def logins():
 
 
 @bp.get("/users")
-@auth_required("admin")
+@auth_required("admin:read")
 def users():
     """Lista usuários (filtro q)."""
     q = request.args.get("q", "").strip()
@@ -161,7 +161,7 @@ def users():
 
 
 @bp.patch("/users/<int:uid>")
-@auth_required("admin")
+@auth_required("admin:write")
 def edit_user(uid):
     """Altera perfil/ativação (auditado)."""
     u = db.session.get(User, uid) or abort(404, "Usuário não encontrado")
@@ -172,14 +172,16 @@ def edit_user(uid):
         u.role = d.role
     if d.active is not None:
         u.active = d.active
-    db.session.add(AuditLog(actor_id=g.user.id, action="admin.user_update",
-                            detail=f"user={u.username} role={u.role} active={u.active}"))
+        if not d.active:  # desativado: encerra na hora todas as sessões dele
+            revoke_user_sessions(u.id, "usuario_desativado")
+    audit("admin.user_update", resource="usuario", resource_id=u.id,
+          detail=f"user={u.username} role={u.role} active={u.active}")
     db.session.commit()
     return jsonify(u.to_dict())
 
 
 @bp.get("/logs")
-@auth_required("admin")
+@auth_required("auditoria:read")
 def logs():
     """Auditoria e erros (filtro action)."""
     a = request.args.get("action", "").strip()
@@ -190,14 +192,14 @@ def logs():
 
 
 @bp.get("/activity")
-@auth_required("admin")
+@auth_required("admin:read")
 def activity():
     """Atividades de todos os usuários."""
     return jsonify([x.to_dict() for x in Activity.query.order_by(Activity.id.desc()).limit(200)])
 
 
 @bp.get("/lists")
-@auth_required("admin")
+@auth_required("admin:read")
 def lists():
     """Listas de todos os usuários."""
     ls = MovieList.query.order_by(MovieList.id.desc()).limit(200).all()
@@ -208,11 +210,11 @@ def lists():
 
 
 @bp.delete("/lists/<int:lid>")
-@auth_required("admin")
+@auth_required("admin:write")
 def del_list(lid):
     """Remove lista (auditado)."""
     l = db.session.get(MovieList, lid) or abort(404, "Lista não encontrada")
-    db.session.add(AuditLog(actor_id=g.user.id, action="admin.list_delete", detail=f"list={l.id} {l.name}"))
+    audit("admin.list_delete", resource="lista", resource_id=l.id, detail=f"{l.name} (dono={l.user_id})")
     db.session.delete(l)
     db.session.commit()
     return "", 204

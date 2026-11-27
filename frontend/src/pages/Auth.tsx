@@ -18,7 +18,10 @@ export default function Auth({ mode }: AuthProps) {
   const { login, user } = useAuth();
   const nav = useNavigate();
   const [params] = useSearchParams();
-  const expired = mode === "login" && params.has("expirou");
+  // Motivo do fim da sessão (vem de api.ts): token expirado ou inatividade
+  const motivo = mode === "login" ? params.get("motivo") : null;
+  const sessionMsg = motivo === "inatividade" ? "Sua sessão foi encerrada por inatividade. Entre novamente."
+    : motivo === "expirou" ? "Sua sessão expirou. Entre novamente." : "";
 
   const isLogin = mode === "login";
 
@@ -74,28 +77,21 @@ export default function Auth({ mode }: AuthProps) {
     try {
       if (isLogin) {
         const identifier = username.trim() || email.trim();
-        const data = await api("/auth/login", {
+        // Fluxo OAuth2 Password: POST /auth/token com usuário (ou e-mail) e senha
+        const data = await api("/auth/token", {
           method: "POST",
-          body: {
-            username: identifier,
-            email: identifier.includes("@") ? identifier : undefined,
-            password,
-          },
+          body: { username: identifier, password, grant_type: "password" },
         });
-        const token = data?.access_token || data?.token;
-        const userData = data?.user || data;
-        if (!token) throw new Error("Resposta de login inválida.");
-        login(token, userData);
+        if (!data?.access_token) throw new Error("Resposta de login inválida.");
+        login(data);
         nav("/me", { replace: true });
       } else {
         const data = await api("/auth/register", {
           method: "POST",
           body: { username: username.trim(), email: email.trim(), password },
         });
-        const token = data?.access_token || data?.token;
-        const userData = data?.user || data;
-        if (token) {
-          login(token, userData);
+        if (data?.access_token) {
+          login(data);
           nav("/me", { replace: true });
         } else {
           nav("/login", { replace: true });
@@ -188,7 +184,7 @@ export default function Auth({ mode }: AuthProps) {
           </div>
 
           {error ? <div className="error" role="alert">{error}</div>
-            : expired && <div className="error" role="status">Sua sessão expirou. Entre novamente.</div>}
+            : sessionMsg && <div className="error" role="status">{sessionMsg}</div>}
 
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
             {isLogin ? (
