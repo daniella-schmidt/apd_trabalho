@@ -1,7 +1,12 @@
 node_modules
 .venv
 __pycache__
+*.pyc
 *.db
+instance/
 .env
 .vscode
 dist
+.pytest_cache/
+.DS_Store
+*.log

@@ -97,9 +97,17 @@ def refresh():
         db.session.commit()
         raise ApiError(401, END_MESSAGES["desativada"], "account_disabled")
 
+    # Reivindica o token de forma atômica: se duas requisições chegarem juntas com o mesmo refresh,
+    # só uma consegue revogá-lo; a outra é tratada como reutilização.
+    ganhou = RefreshToken.query.filter_by(id=row.id, revoked_at=None).update(
+        {"revoked_at": utcnow()}, synchronize_session=False)
+    if not ganhou:
+        end_session(s, "reuso")
+        audit("auth.refresh_reuse", kv(ip=client_ip()), actor_id=u.id, commit=True)
+        raise ApiError(401, END_MESSAGES["reuso"], "refresh_reused")
     novo_raw, novo = new_refresh(s.id)
     db.session.flush()
-    row.revoked_at, row.replaced_by = utcnow(), novo.id
+    row.replaced_by = novo.id
     s.last_activity = utcnow()
     # Os escopos da sessão são preservados, limitados ao que o perfil permite agora (V7)
     escopos = [x for x in s.scope.split() if x in scopes_for(u.role)]

@@ -14,8 +14,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     api("/me").then(setUser).catch(() => {}).finally(() => setReady(true));
   }, []);
 
-  const login = (access: string, u: any, refresh?: string, refreshIn?: number) => {
-    saveTokens(access, refresh, refreshIn);
+  const login = (access: string, u: any, refresh?: string, refreshIn?: number, idleIn?: number) => {
+    saveTokens(access, refresh, refreshIn, idleIn);
     setUser(u);
   };
 

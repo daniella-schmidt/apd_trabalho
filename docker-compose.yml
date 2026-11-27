@@ -8,7 +8,9 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgresql+psycopg://cinelog:cinelog@db:5432/cinelog
-      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-me}
+      # A chave precisa ter pelo menos 32 bytes. Em produção, defina SECRET_KEY no ambiente.
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-me-chave-local-com-mais-de-32-bytes}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-admin12345}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       CORS_ORIGINS: http://localhost:5173
       AUTO_INIT: "0"

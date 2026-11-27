@@ -1,6 +1,8 @@
 import json
+import re
 from datetime import datetime, timezone
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import event
 
 db = SQLAlchemy()
 IMG = "https://image.tmdb.org/t/p/"
@@ -133,13 +135,56 @@ class AuditLog(db.Model):
     __tablename__ = "audit_logs"
     id = db.Column(db.Integer, primary_key=True)
     actor_id = db.Column(db.ForeignKey("users.id"))
-    action = db.Column(db.String(60), nullable=False)
+    action = db.Column(db.String(60), nullable=False)     # operação (ex.: auth.login_ok, rating.create)
+    recurso = db.Column(db.String(30))                    # recurso afetado (V9): autenticacao, sessao, avaliacao, lista...
+    recurso_id = db.Column(db.Integer)                    # id do recurso afetado, quando aplicável
+    resultado = db.Column(db.String(20))                  # sucesso | falha | negado | encerrada
     detail = db.Column(db.String(500), default="")
     created_at = db.Column(db.DateTime, default=now)
 
     def to_dict(self):
-        return dict(id=self.id, actor_id=self.actor_id, action=self.action, detail=self.detail,
+        return dict(id=self.id, actor_id=self.actor_id, action=self.action, recurso=self.recurso,
+                    recurso_id=self.recurso_id, resultado=self.resultado, detail=self.detail,
                     created_at=iso(self.created_at))
+
+
+# Classificação automática dos eventos: preenche recurso, resultado e recurso_id a partir de
+# `action` e `detail`, então todo AuditLog gravado (em qualquer rota) segue o formato da V9.
+_ESPECIAIS = {
+    "auth.login_ok": ("autenticacao", "sucesso"), "auth.login_failed": ("autenticacao", "falha"),
+    "auth.register": ("autenticacao", "sucesso"), "auth.refresh": ("sessao", "sucesso"),
+    "auth.refresh_reuse": ("sessao", "negado"), "auth.logout": ("sessao", "encerrada"),
+    "auth.session_expired": ("sessao", "encerrada"), "auth.denied": ("acesso", "negado"),
+    "error.unhandled": ("sistema", "falha"), "admin.list_delete": ("lista", "sucesso"),
+}
+_RECURSOS = {"auth": "sessao", "profile": "perfil", "favorites": "favoritos", "movie": "filme",
+             "rating": "avaliacao", "watchlist": "watchlist", "list": "lista", "error": "sistema",
+             "admin": "usuario"}
+_CHAVE_ID = {"avaliacao": ("log_id", "movie"), "lista": ("list",), "filme": ("movie",), "watchlist": ("movie",)}
+
+
+def classificar(action, detail=""):
+    """Devolve (recurso, resultado, recurso_id) de um evento de auditoria."""
+    if action in _ESPECIAIS:
+        recurso, resultado = _ESPECIAIS[action]
+    else:
+        recurso, resultado = _RECURSOS.get(action.split(".")[0], "outro"), "sucesso"
+    rid = None
+    for chave in _CHAVE_ID.get(recurso, ()):
+        m = re.search(rf"(?:^|\|){chave}=(\d+)", detail or "")
+        if m:
+            rid = int(m.group(1))
+            break
+    return recurso, resultado, rid
+
+
+@event.listens_for(AuditLog, "before_insert")
+def _preencher_auditoria(mapper, connection, alvo):
+    recurso, resultado, rid = classificar(alvo.action or "", alvo.detail or "")
+    alvo.recurso = alvo.recurso or recurso
+    alvo.resultado = alvo.resultado or resultado
+    if alvo.recurso_id is None:
+        alvo.recurso_id = rid
         
 class Watched(db.Model):
     __tablename__ = "watched"

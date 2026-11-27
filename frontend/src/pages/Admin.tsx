@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import { BarChart, Card, Donut, HBar, Heatmap, LineChart, Scatter } from "../components/Charts";
 import { useConfirm, useToast } from "../components/Feedback";
 
@@ -34,6 +35,7 @@ const LABELS: Record<string, string> = {
   username: "Usuário", action: "Operação", detail: "Detalhes", status: "Status", ip: "IP",
   navegador: "Navegador", email: "E-mail", role: "Perfil", active: "Ativo", bio: "Bio",
   avatar_url: "Avatar", name: "Nome", owner: "Dono", items: "Filmes", kind: "Tipo",
+  recurso: "Recurso", recurso_id: "ID do recurso", resultado: "Resultado",
 };
 
 const toCsv = (rows: any[]) => {
@@ -128,6 +130,7 @@ function Dashboard({ d }: { d: any }) {
 }
 
 export default function Admin() {
+  const { user: eu } = useAuth();
   const { confirm, confirmEl } = useConfirm();
   const { notify, toastEl } = useToast();
   const [tab, setTab] = useState("dashboard");
@@ -296,13 +299,15 @@ export default function Admin() {
                       <td key={k}>
                         {k === "status" ? (
                           <span className={`badge ${v === "sucesso" ? "ok" : "fail"}`}>{v}</span>
+                        ) : k === "resultado" && v ? (
+                          <span className={`badge ${v === "sucesso" ? "ok" : v === "encerrada" ? "" : "fail"}`}>{v}</span>
                         ) : (
                           fmt(v)
                         )}
                       </td>
                     ))}
                     <td className="actions-col">
-                      {tab === "users" && (
+                      {tab === "users" && r.id !== eu?.id && (
                         <div className="table-actions">
                           <button className="btn-sm" onClick={() => toggleActive(r)}>
                             {r.active ? "Desativar" : "Ativar"}

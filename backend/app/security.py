@@ -26,6 +26,19 @@ USER_SCOPES = ("registros:read", "registros:create", "registros:update", "regist
 ADMIN_SCOPES = USER_SCOPES + ("admin:read", "admin:users", "admin:lists", "auditoria:read")
 
 
+# Descrição de cada permissão (mostrada no perfil do usuário)
+SCOPES = {
+    "registros:read": "Consultar seus registros (diário, watchlist, listas)",
+    "registros:create": "Criar registros (visto, avaliação, curtida, watchlist, listas)",
+    "registros:update": "Editar avaliações e o perfil",
+    "registros:delete": "Excluir registros",
+    "admin:read": "Ver o painel administrativo",
+    "admin:users": "Alterar perfil e ativação de usuários",
+    "admin:lists": "Excluir listas de qualquer usuário",
+    "auditoria:read": "Consultar a auditoria",
+}
+
+
 def scopes_for(role):
     """Permissões vigentes de um perfil. Perfil desconhecido recebe só as de usuário comum."""
     return list(ADMIN_SCOPES if role == "admin" else USER_SCOPES)
@@ -101,6 +114,7 @@ def token_response(u, s, scopes, refresh_raw):
                 refresh_token=refresh_raw, token_type="bearer",
                 expires_in=_cfg("ACCESS_MINUTES") * 60,
                 refresh_expires_in=_cfg("REFRESH_DAYS") * 86400,  # o frontend usa para mostrar a validade do refresh
+                session_idle_seconds=int(_cfg("INACTIVITY_MINUTES") * 60),  # limite de inatividade (contador do frontend)
                 scope=" ".join(scopes), user=u.to_dict())
 
 

@@ -17,13 +17,16 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(d, ensure_ascii=False)
 
 
+DEFAULT_KEY = "dev-secret-change-me-chave-local-com-mais-de-32-bytes"
+
+
 def create_app(cfg=None):
     app = Flask(__name__)
     app.url_map.strict_slashes = False
     app.json.sort_keys = False  # mantém a ordem dos campos (as tabelas do admin seguem essa ordem)
     app.config.update(
         SQLALCHEMY_DATABASE_URI=os.getenv("DATABASE_URL", "sqlite:///cinelog.db"),
-        SECRET_KEY=os.getenv("SECRET_KEY", "dev-secret-change-me"),
+        SECRET_KEY=os.getenv("SECRET_KEY", DEFAULT_KEY),
         TMDB_API_KEY=os.getenv("TMDB_API_KEY", ""),
         TMDB_BASE_URL="https://api.themoviedb.org/3",
         CORS_ORIGINS=os.getenv("CORS_ORIGINS", "http://localhost:5173"),
@@ -41,7 +44,10 @@ def create_app(cfg=None):
     h.setFormatter(JsonFormatter())
     app.logger.handlers = [h]
     app.logger.setLevel(logging.INFO)
-    if app.config["SECRET_KEY"] == "dev-secret-change-me" and not app.config.get("TESTING"):
+    if len(app.config["SECRET_KEY"].encode()) < 32:
+        raise RuntimeError("SECRET_KEY deve ter pelo menos 32 bytes. Gere uma com: "
+                           "python -c \"import secrets; print(secrets.token_urlsafe(48))\"")
+    if app.config["SECRET_KEY"] == DEFAULT_KEY and not app.config.get("TESTING"):
         app.logger.warning("SECRET_KEY padrão em uso: defina uma chave própria no .env (tokens podem ser forjados)")
     CORS(app, origins=app.config["CORS_ORIGINS"].split(","))
     db.init_app(app)

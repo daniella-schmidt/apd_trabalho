@@ -2,7 +2,7 @@ from flask import Blueprint, jsonify, request, g, abort
 from ..models import (db, User, Movie, Rating, Watchlist, MovieList, ListItem, iso,
                       Activity, Like, Watched, Favorite, utcnow)
 from ..schemas import RatingIn, ProfileIn, ListIn, ItemIn, FavoritesIn, body
-from ..security import ApiError, auth_required, audit, client_ip, kv
+from ..security import SCOPES, ApiError, auth_required, audit, client_ip, kv
 from ..services import tmdb
 from ..services.tmdb import TMDBError
 
@@ -56,10 +56,12 @@ def _set_like(mid, liked):
 
 
 @bp.get("")
-@auth_required(scopes=["registros:read"])
+@auth_required()
 def profile():
     u = g.user
-    return jsonify(**u.to_dict(), counts=dict(
+    # Permissões vigentes desta sessão (V7): escopos do token ∩ concedidos no login ∩ perfil atual
+    return jsonify(**u.to_dict(), scopes=list(g.scopes),
+                   scope_info={s: SCOPES.get(s, "") for s in g.scopes}, counts=dict(
         films=Watched.query.filter_by(user_id=u.id).count(),
         watchlist=Watchlist.query.filter_by(user_id=u.id).count(),
         lists=MovieList.query.filter_by(user_id=u.id).count()))

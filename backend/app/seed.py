@@ -1,4 +1,5 @@
 # backend/app/seed.py
+import os
 from .models import db, User, Genre, Movie, Rating, Watched
 from .security import hash_pw
 
@@ -25,7 +26,7 @@ def seed():
     # SEMPRE garante admin e demo (mesmo que já existam outros usuários)
     if not User.query.filter_by(username="admin").first():
         db.session.add(User(username="admin", email="admin@cinelog.dev",
-                            password_hash=hash_pw("admin12345"), role="admin"))
+                            password_hash=hash_pw(os.getenv("ADMIN_INITIAL_PASSWORD", "admin12345")), role="admin"))
     if not User.query.filter_by(username="demo").first():
         db.session.add(User(username="demo", email="demo@cinelog.dev",
                             password_hash=hash_pw("demo12345")))

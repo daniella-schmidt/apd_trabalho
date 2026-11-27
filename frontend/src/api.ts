@@ -7,12 +7,18 @@
 const ACCESS = "token";
 const REFRESH = "refresh_token";
 const REFRESH_EXP = "refresh_exp"; // instante (ms) estimado em que o refresh token vence
+const IDLE_LIMIT = "idle_limit";   // limite de inatividade (s) informado pelo backend (session_idle_seconds)
 
 export const getToken = () => localStorage.getItem(ACCESS);
 
-/** `refreshIn` = segundos de validade do refresh token (campo refresh_expires_in da API). */
-export function saveTokens(access: string, refresh?: string | null, refreshIn?: number | null) {
+/** Limite de inatividade da sessão em segundos (vem do backend; 30 min se ainda não informado). */
+export const getIdleLimit = () => Number(localStorage.getItem(IDLE_LIMIT)) || 30 * 60;
+
+/** `refreshIn` = segundos de validade do refresh token (campo refresh_expires_in da API);
+    `idleIn` = limite de inatividade da sessão (campo session_idle_seconds da API). */
+export function saveTokens(access: string, refresh?: string | null, refreshIn?: number | null, idleIn?: number | null) {
   localStorage.setItem(ACCESS, access);
+  if (idleIn) localStorage.setItem(IDLE_LIMIT, String(idleIn));
   if (refresh) {
     localStorage.setItem(REFRESH, refresh);
     if (refreshIn) localStorage.setItem(REFRESH_EXP, String(Date.now() + refreshIn * 1000));
@@ -23,6 +29,7 @@ export function clearTokens() {
   localStorage.removeItem(ACCESS);
   localStorage.removeItem(REFRESH);
   localStorage.removeItem(REFRESH_EXP);
+  localStorage.removeItem(IDLE_LIMIT);
 }
 
 /** Vencimento (ms) do access token atual (0 se não houver) e do refresh token (0 se desconhecido). */
@@ -83,7 +90,7 @@ async function chamarRefresh(tokenAntigo: string | null): Promise<Renovacao> {
       return "negado";
     }
     const j = await r.json();
-    saveTokens(j.access_token, j.refresh_token, j.refresh_expires_in);
+    saveTokens(j.access_token, j.refresh_token, j.refresh_expires_in, j.session_idle_seconds);
     return "ok";
   } catch {
     return "offline"; // sem rede: mantém os tokens e deixa o erro chegar à tela

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../auth";
-import { accessExpiresAt, refreshExpiresAt } from "../api";
-import { inactivityLeft } from "./IdleGuard";
+import { accessExpiresAt, api, refreshExpiresAt } from "../api";
+import { inactivityLeft, limite } from "./IdleGuard";
 
-/* Painel de sessão (V9): tempo restante de inatividade, do access token e do refresh token.
+/* Painel de sessão: tempo restante de inatividade, do access token e do refresh token,
+   mais o perfil e as permissões (scopes) vigentes (V7).
    O access token se renova sozinho antes de vencer; o refresh token é renovado a cada rotação. */
 
 const fmt = (s: number | null) => {
@@ -39,6 +40,16 @@ export default function SessionInfo() {
   const { user } = useAuth();
   const online = useApiOnline();
   const [, setTick] = useState(0);
+  const [perm, setPerm] = useState<{ role?: string; scopes: string[]; info: Record<string, string> } | null>(null);
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    // Permissões atuais vêm do backend (se o admin mudar o perfil, o efeito é imediato)
+    api("/me")
+      .then((d) => alive && setPerm({ role: d.role, scopes: d.scopes || [], info: d.scope_info || {} }))
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [user?.id]);
   useEffect(() => {
     const t = window.setInterval(() => setTick((n) => n + 1), 1000);
     return () => window.clearInterval(t);
@@ -49,7 +60,7 @@ export default function SessionInfo() {
   const acc = accessExpiresAt();
   const ref = refreshExpiresAt();
   const rows: [string, string][] = [
-    ["Inatividade (limite 30 min)", fmt(inactivityLeft())],
+    [`Inatividade (limite ${Math.round(limite() / 60)} min)`, fmt(inactivityLeft())],
     ["Access token", fmt(acc ? Math.floor((acc - now) / 1000) : null)],
     ["Refresh token", fmt(ref ? Math.floor((ref - now) / 1000) : null)],
   ];
@@ -69,6 +80,24 @@ export default function SessionInfo() {
         ))}
       </dl>
       <p className="muted small" style={{ marginTop: 10 }}>O access token é renovado sozinho antes de vencer.</p>
+
+      {perm && (
+        <>
+          <h3 style={{ marginTop: 18 }}>Permissões</h3>
+          <p className="muted small" style={{ margin: "0 0 8px" }}>
+            Perfil: <strong>{perm.role === "admin" ? "Administrador" : "Usuário comum"}</strong>
+          </p>
+          <ul aria-label="Permissões concedidas" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
+            {perm.scopes.map((s) => (
+              <li key={s} style={{ fontSize: 13 }}>
+                <span aria-hidden="true">✓ </span><code>{s}</code>
+                {perm.info[s] && <span className="muted small" style={{ display: "block" }}>{perm.info[s]}</span>}
+              </li>
+            ))}
+            {perm.scopes.length === 0 && <li className="muted small">Nenhuma permissão nesta sessão.</li>}
+          </ul>
+        </>
+      )}
     </section>
   );
 }

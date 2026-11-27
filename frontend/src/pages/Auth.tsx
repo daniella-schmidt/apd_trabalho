@@ -90,7 +90,7 @@ export default function Auth({ mode }: AuthProps) {
         const token = data?.access_token || data?.token;
         const userData = data?.user || data;
         if (!token) throw new Error("Resposta de login inválida.");
-        login(token, userData, data?.refresh_token, data?.refresh_expires_in);
+        login(token, userData, data?.refresh_token, data?.refresh_expires_in, data?.session_idle_seconds);
         nav("/me", { replace: true });
       } else {
         const data = await api("/auth/register", {
@@ -100,7 +100,7 @@ export default function Auth({ mode }: AuthProps) {
         const token = data?.access_token || data?.token;
         const userData = data?.user || data;
         if (token) {
-          login(token, userData, data?.refresh_token, data?.refresh_expires_in);
+          login(token, userData, data?.refresh_token, data?.refresh_expires_in, data?.session_idle_seconds);
           nav("/me", { replace: true });
         } else {
           nav("/login", { replace: true });
@@ -190,7 +190,7 @@ export default function Auth({ mode }: AuthProps) {
               <>
                 <label>
                   Nome de usuário
-                  <input type="text" name="username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="ex: daniella" required />
+                  <input type="text" name="username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="ex: user.name" required />
                 </label>
                 <label>
                   E-mail

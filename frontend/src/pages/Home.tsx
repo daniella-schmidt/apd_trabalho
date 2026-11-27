@@ -106,7 +106,6 @@ export default function Home() {
             </div>
           ) : current ? (
             <div className="cinema-info" key={current.id}>
-              <span className="cinema-kicker">Destaque {pad(activeIdx + 1)}</span>
               <h1 className="cinema-title">{current.title}</h1>
 
               <div className="cinema-meta">
