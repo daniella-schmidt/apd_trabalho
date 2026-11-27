@@ -207,7 +207,8 @@ export default function Admin() {
           {TABS.map((t) => (
             <button 
               key={t.k} 
-              className={t.k === tab ? "active" : ""} 
+              className={t.k === tab ? "active" : ""}
+              aria-current={t.k === tab ? "page" : undefined}
               onClick={() => { setQ(""); setStatus("all"); setTab(t.k); }}
             >
               {t.t}
@@ -258,7 +259,7 @@ export default function Admin() {
         {err ? (
           <div className="adm-error">{err}</div>
         ) : !data ? (
-          <div className="adm-loading">Carregando dados...</div>
+          <div className="adm-loading" role="status"><span className="spinner" aria-hidden="true" />Carregando dados...</div>
         ) : tab === "dashboard" ? (
           <Dashboard d={data} />
         ) : data.length === 0 ? (

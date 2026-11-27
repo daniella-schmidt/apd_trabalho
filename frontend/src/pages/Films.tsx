@@ -110,7 +110,10 @@ export default function Films() {
           {Array.from({ length: 12 }).map((_, i) => <div key={i} className="poster skel" />)}
         </div>
       ) : items.length ? (
-        <div className="grid">{items.map((m) => <Poster key={m.id} m={m} />)}</div>
+        <>
+          <p className="results-count muted small" role="status">{items.length} {items.length === 1 ? "filme" : "filmes"}</p>
+          <div className="grid">{items.map((m, i) => <Poster key={m.id} m={m} index={i} />)}</div>
+        </>
       ) : !err ? (
         <div className="empty">
           <svg viewBox="0 0 24 24" className="empty-icon" aria-hidden="true">

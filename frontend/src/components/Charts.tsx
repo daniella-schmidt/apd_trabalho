@@ -43,7 +43,7 @@ export function LineChart({ series, area = false, height = 220 }: { series: Seri
           return (
             <g key={s.name}>
               {area && <path d={`${d}L${x(n - 1)},${y(0)}L${x(0)},${y(0)}Z`} fill={colors[si]} opacity=".18" />}
-              <path d={d} fill="none" stroke={colors[si]} strokeWidth="2" strokeLinejoin="round" />
+              <path className="line-path" pathLength={1} d={d} fill="none" stroke={colors[si]} strokeWidth="2" strokeLinejoin="round" />
               {n <= 31 && s.points.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.value)} r="3" fill={colors[si]}><title>{`${s.name}: ${p.value} (${p.label})`}</title></circle>)}
             </g>
           );
@@ -73,7 +73,7 @@ export function BarChart({ data, color = PALETTE[0], height = 220 }: { data: Pt[
       ))}
       {data.map((d, i) => (
         <g key={i}>
-          <rect x={L + i * bw + bw * 0.15} y={y(d.value)} width={Math.max(1, bw * 0.7)} height={y(0) - y(d.value)} rx="2" fill={color}>
+          <rect className="bar-rect" x={L + i * bw + bw * 0.15} y={y(d.value)} width={Math.max(1, bw * 0.7)} height={y(0) - y(d.value)} rx="2" fill={color}>
             <title>{`${d.label}: ${d.value}`}</title>
           </rect>
           {i % every === 0 && <text x={L + i * bw + bw / 2} y={H - 6} textAnchor="middle" {...txt}>{d.label}</text>}

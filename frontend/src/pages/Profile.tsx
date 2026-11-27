@@ -6,6 +6,7 @@ import Poster, { Row } from "../components/Poster";
 import { BarChart } from "../components/Charts";
 import { useConfirm, useToast } from "../components/Feedback";
 import SessionInfo from "../components/SessionInfo";
+import { sfx } from "../sound";
 
 const MAX_FAVS = 4;
 const TABS: [string, string][] = [
@@ -106,8 +107,9 @@ export default function Profile() {
   const addFav = (m: any) => {
     if (editFavs.length >= MAX_FAVS || editFavs.some((f) => f.id === m.id)) return;
     setEditFavs([...editFavs, m]);
+    sfx.play("add");
   };
-  const removeFav = (id: number) => setEditFavs(editFavs.filter((f) => f.id !== id));
+  const removeFav = (id: number) => { setEditFavs(editFavs.filter((f) => f.id !== id)); sfx.play("remove"); };
 
   const saveProfile = (e: FormEvent) => {
     e.preventDefault();
@@ -118,7 +120,7 @@ export default function Profile() {
         updateUser(res);
         return api("/me/favorites", { method: "PUT", body: { movie_ids: editFavs.map((f) => f.id) } });
       })
-      .then((saved) => { setFavs(saved); setIsEditing(false); api("/me").then(setMe).catch(() => {}); })
+      .then((saved) => { notify("Perfil atualizado"); setFavs(saved); setIsEditing(false); api("/me").then(setMe).catch(() => {}); })
       .catch((err) => setFormErr(err.message || "Não foi possível salvar"))
       .finally(() => setSaving(false));
   };
@@ -128,12 +130,12 @@ export default function Profile() {
     if (!listName.trim()) return;
     setListErr("");
     api("/me/lists", { method: "POST", body: { name: listName.trim(), description: listDesc.trim() } })
-      .then(() => { setListName(""); setListDesc(""); loadLists(); api("/me").then(setMe).catch(() => {}); })
+      .then(() => { notify("Lista criada", "ok", "add"); setListName(""); setListDesc(""); loadLists(); api("/me").then(setMe).catch(() => {}); })
       .catch((err) => setListErr(err.message || "Não foi possível criar a lista"));
   };
   const removeItem = (lid: number, mid: number) =>
     api(`/me/lists/${lid}/items/${mid}`, { method: "DELETE" })
-      .then(() => { notify("Filme removido da lista"); return loadLists(); })
+      .then(() => { notify("Filme removido da lista", "ok", "remove"); return loadLists(); })
       .catch((e) => notify(e.message || "Não foi possível remover", "err"));
   const deleteList = (l: any) => confirm({
     title: `Excluir a lista "${l.name}"?`, text: "A lista e seus filmes serão removidos. Essa ação não pode ser desfeita.",
@@ -231,7 +233,7 @@ export default function Profile() {
 
           {formErr && <p className="error" role="alert">{formErr}</p>}
           <div className="fm-row">
-            <button type="submit" className="btn" disabled={saving}>{saving ? "Salvando..." : "Salvar alterações"}</button>
+            <button type="submit" className="btn" disabled={saving} aria-busy={saving}>{saving ? "Salvando..." : "Salvar alterações"}</button>
             <button type="button" className="btn ghost" onClick={toggleEdit}>Cancelar</button>
           </div>
         </form>
@@ -347,7 +349,7 @@ export default function Profile() {
                         <span className="muted small">{l.items?.length || 0} filmes</span>
                         <span className="list-actions">
                           <button type="button" className="btn sm" onClick={() => { setListErr(""); setOpenList(l.id); }}>Abrir</button>
-                          <button type="button" className="btn ghost sm" onClick={() => deleteList(l)} aria-label={`Excluir lista ${l.name}`}>Excluir</button>
+                          <button type="button" className="btn ghost sm" data-sfx="none" onClick={() => deleteList(l)} aria-label={`Excluir lista ${l.name}`}>Excluir</button>
                         </span>
                       </div>
                     </article>

@@ -154,21 +154,6 @@ export default function Auth({ mode }: AuthProps) {
             </li>
           </ul>
         </div>
-
-        {featured && (
-          <div className="auth-showcase-card">
-            {featured.poster_url ? (
-              <img src={featured.poster_url} alt={featured.title} className="auth-showcase-poster" />
-            ) : (
-              <div className="noposter auth-showcase-poster">{featured.title}</div>
-            )}
-            <div className="auth-showcase-meta">
-              <span className="auth-showcase-label">EM DESTAQUE</span>
-              <strong>{featured.title}</strong>
-              {featured.year && <span>{featured.year}</span>}
-            </div>
-          </div>
-        )}
       </aside>
 
       {/* COLUNA 2: FORMULÁRIO */}
