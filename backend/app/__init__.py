@@ -20,6 +20,7 @@ class JsonFormatter(logging.Formatter):
 def create_app(cfg=None):
     app = Flask(__name__)
     app.url_map.strict_slashes = False
+    app.json.sort_keys = False  # mantém a ordem dos campos (as tabelas do admin seguem essa ordem)
     app.config.update(
         SQLALCHEMY_DATABASE_URI=os.getenv("DATABASE_URL", "sqlite:///cinelog.db"),
         SECRET_KEY=os.getenv("SECRET_KEY", "dev-secret-change-me"),
@@ -72,8 +73,11 @@ def create_app(cfg=None):
     def _api(e):
         resp = jsonify(error=e.message, code=e.code)
         resp.status_code = e.status
-        if e.status == 401:
-            resp.headers["WWW-Authenticate"] = "Bearer"
+        if e.status in (401, 403):
+            # Desafio OAuth2: Bearer, o scope exigido pela rota e, no 403, o motivo
+            params = ([f'scope="{e.scope}"'] if e.scope else []) + \
+                     (['error="insufficient_scope"'] if e.status == 403 else [])
+            resp.headers["WWW-Authenticate"] = " ".join(["Bearer", ", ".join(params)]).strip()
         return resp
 
     @app.errorhandler(ValidationError)

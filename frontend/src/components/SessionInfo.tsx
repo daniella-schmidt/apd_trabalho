@@ -15,8 +15,29 @@ const fmt = (s: number | null) => {
   return `${m}:${String(s % 60).padStart(2, "0")}`;
 };
 
+/** Disponibilidade da API: GET /api/health com timeout de 2 s, a cada 30 s.
+    Não envia token, então não conta como atividade da sessão. */
+function useApiOnline() {
+  const [online, setOnline] = useState<boolean | null>(null);
+  useEffect(() => {
+    const check = () => {
+      const ctrl = new AbortController();
+      const t = window.setTimeout(() => ctrl.abort(), 2000);
+      fetch("/api/health", { signal: ctrl.signal })
+        .then((r) => setOnline(r.ok))
+        .catch(() => setOnline(false))
+        .finally(() => window.clearTimeout(t));
+    };
+    check();
+    const id = window.setInterval(check, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return online;
+}
+
 export default function SessionInfo() {
   const { user } = useAuth();
+  const online = useApiOnline();
   const [, setTick] = useState(0);
   useEffect(() => {
     const t = window.setInterval(() => setTick((n) => n + 1), 1000);
@@ -34,6 +55,10 @@ export default function SessionInfo() {
   ];
   return (
     <section className="pf-card" aria-label="Sessão">
+      <p className={`api-status${online === false ? " down" : online ? " up" : ""}`} role="status">
+        <span className="dot" aria-hidden="true" />
+        {online === null ? "Verificando API..." : online ? "API online" : "API indisponível"}
+      </p>
       <h3>Sessão</h3>
       <dl style={{ margin: 0, display: "grid", gap: 8 }}>
         {rows.map(([k, v]) => (

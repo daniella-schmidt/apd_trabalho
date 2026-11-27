@@ -34,9 +34,10 @@ def scopes_for(role):
 class ApiError(Exception):
     """Erro de autenticação/autorização com `code` legível pelo frontend."""
 
-    def __init__(self, status, message, code):
+    def __init__(self, status, message, code, scope=""):
         super().__init__(message)
         self.status, self.message, self.code = status, message, code
+        self.scope = scope  # scopes exigidos pela rota, enviados no header WWW-Authenticate
 
 
 END_MESSAGES = {
@@ -106,9 +107,11 @@ def token_response(u, s, scopes, refresh_raw):
 def start_session(u, requested=None):
     """Abre a sessão e emite o par de tokens. Não faz commit. Devolve (resposta, sessão)."""
     allowed = scopes_for(u.role)
+    # Sem pedido: todos os escopos do perfil. Pedido com algum escopo não permitido: 400.
+    negados = [s for s in (requested or []) if s not in allowed]
+    if negados:
+        raise ApiError(400, f"Escopos não permitidos para este perfil: {', '.join(negados)}", "invalid_scope")
     scopes = [s for s in allowed if s in requested] if requested else allowed
-    if not scopes:
-        raise ApiError(400, "Escopo inválido", "invalid_scope")
     s = UserSession(id=uuid.uuid4().hex, user_id=u.id, scope=" ".join(scopes))
     db.session.add(s)
     raw, _ = new_refresh(s.id)
@@ -219,7 +222,12 @@ def auth_required(role=None, scopes=()):
     def deco(fn):
         @wraps(fn)
         def inner(*a, **k):
-            u = _authenticate()
+            exigidos = " ".join(scopes)
+            try:
+                u = _authenticate()
+            except ApiError as e:
+                e.scope = exigidos  # o 401 também informa o que a rota exige
+                raise
             falta = None
             if role and u.role != role:
                 falta = f"perfil {role}"
@@ -229,7 +237,7 @@ def auth_required(role=None, scopes=()):
                 audit("auth.denied", kv(path=request.path, method=request.method, requer=falta, ip=client_ip()),
                       commit=True)
                 msg = f"Permissão insuficiente: requer '{falta}'" if ":" in falta else "Permissão insuficiente"
-                raise ApiError(403, msg, "insufficient_scope")
+                raise ApiError(403, msg, "insufficient_scope", exigidos)
             return fn(*a, **k)
         return inner
     return deco

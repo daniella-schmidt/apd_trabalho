@@ -970,3 +970,9 @@ button.list-thumbs { width: 100%; padding: 0; border: 0; background: none }
   .logo { font-size: .95rem }
   .cinema-title { font-size: 2rem }
 }
+/* indicador de disponibilidade da API (SessionInfo) e limite da auditoria (Admin) */
+.api-status { display: flex; align-items: center; gap: var(--s2); font-weight: 700; font-size: .85rem; margin: 0 0 var(--s3) }
+.api-status .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ash) }
+.api-status.up .dot { background: var(--ok) }
+.api-status.down .dot { background: var(--danger) }
+.adm-limit { display: flex; align-items: center; gap: var(--s2); font-size: .85rem; font-weight: 600 }

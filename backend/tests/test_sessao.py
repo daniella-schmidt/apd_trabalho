@@ -195,3 +195,20 @@ def test_partial_patch_keeps_bio_and_avatar(client):
     client.patch("/api/me", json={"bio": "minha bio", "avatar_url": "https://ex.com/a.png"}, headers=h)
     r = client.patch("/api/me", json={"username": "demo_2"}, headers=h)
     assert r.json["bio"] == "minha bio" and r.json["avatar_url"] == "https://ex.com/a.png"
+
+
+# ---------- Escopo pedido no login e desafio WWW-Authenticate ----------
+def test_login_with_disallowed_scope_is_400(client):
+    r = client.post("/api/auth/token", data={"username": "demo", "password": "demo12345",
+                                            "scope": "registros:read auditoria:read"})
+    assert r.status_code == 400 and r.json["code"] == "invalid_scope"
+    assert "auditoria:read" in r.json["error"] and "registros:read" not in r.json["error"]
+
+
+def test_www_authenticate_reports_required_scope(client):
+    r = client.get("/api/auditoria")
+    assert r.status_code == 401 and r.headers["WWW-Authenticate"] == 'Bearer scope="auditoria:read"'
+    t = token(client)["access_token"]
+    r = client.get("/api/auditoria", headers=bearer(t))
+    assert r.status_code == 403
+    assert r.headers["WWW-Authenticate"] == 'Bearer scope="auditoria:read", error="insufficient_scope"'
