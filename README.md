@@ -9,35 +9,35 @@
 ## Sumário
 1. [Sobre o Projeto](#sobre-o-projeto)
 2. [Funcionalidades](#funcionalidades)
-3. [Equivalência com o Roteiro (Versões 1 a 9)](#equivalência-com-o-roteiro-versões-1-a-9)
-4. [Tecnologias Utilizadas](#tecnologias-utilizadas)
-5. [Arquitetura do Sistema](#arquitetura-do-sistema)
-6. [Estrutura de Pastas](#estrutura-de-pastas)
-7. [Modelo Conceitual (MER)](#modelo-conceitual-mer)
-8. [Como Executar o Projeto](#como-executar-o-projeto)
-9. [Como este projeto demonstra Sistemas Distribuídos](#como-este-projeto-demonstra-sistemas-distribuídos)
-10. [Limitações Conhecidas](#️-limitações-conhecidas)
-11. [Créditos](#créditos)
+3. [Tecnologias Utilizadas](#tecnologias-utilizadas)
+4. [Arquitetura do Sistema](#arquitetura-do-sistema)
+5. [Estrutura de Pastas](#estrutura-de-pastas)
+6. [Modelo Conceitual (MER)](#modelo-conceitual-mer)
+7. [Como Executar o Projeto](#como-executar-o-projeto)
+8. [Como este projeto demonstra Sistemas Distribuídos](#como-este-projeto-demonstra-sistemas-distribuídos)
+9. [Limitações Conhecidas](#️-limitações-conhecidas)
+10. [Créditos](#créditos)
 
 ---
 
 ## Sobre o Projeto
 O **Cinelog** é uma plataforma web para registro e catalogação de filmes, inspirada em aplicações como o Letterboxd. O sistema permite que usuários criem contas, avaliem filmes, mantenham um diário de sessões, criem listas personalizadas e gerenciem seus favoritos, além de contar com um painel administrativo completo para auditoria e análise de dados (analytics).
 
----
+**Alternativa adotada:** o professor autorizou usar uma ideia diferente do exemplo de vendas e bibliotecas diferentes das do roteiro. Por isso o domínio é um diário de filmes (e não o CRUD de vendas) e a stack é Flask no backend e React no frontend (no roteiro: FastAPI e Streamlit). A evolução do roteiro até a **versão 9** foi mantida, como mostra a tabela abaixo.
 
 ## Funcionalidades
 
 ### Conta e sessão
 *   Cadastro e login por **nome de usuário ou e-mail** (o e-mail não diferencia maiúsculas).
-*   Login no padrão **OAuth2 Password** (`POST /api/auth/token`), com **access token de 15 min** e **refresh token de 7 dias**. O app renova o access token sozinho, sem o usuário perceber.
-*   **Sessão controlada pelo backend:** encerra após **30 min sem atividade**, no logout ou quando a conta é desativada. O app volta ao login com o motivo ("sessão expirada" ou "encerrada por inatividade").
-*   Painel **Sessão** no perfil e no admin, com o contador de inatividade, a validade dos tokens e as permissões (*scopes*) do usuário.
+*   Login no padrão **OAuth2 Password** (`POST /api/auth/token`), com **access token** JWT de 15 min e **refresh token** de 7 dias (rotação a cada renovação e detecção de reutilização).
+*   **Sessão controlada pelo backend:** cada login cria uma sessão (`sid`) com limite de **30 min de inatividade**. Logout, inatividade e conta desativada encerram a sessão e revogam os tokens. O app renova o token sozinho e, ao perder a sessão, volta ao login com o aviso correspondente (inatividade, refresh token expirado, refresh reutilizado ou conta desativada).
+*   **Painel de sessão** no perfil, com o tempo restante de inatividade, do access token e do refresh token, e um aviso nos últimos 2 minutos antes de encerrar por inatividade.
+*   **Permissões por escopo (scopes):** `registros:*` para usuários e `admin:*` e `auditoria:read` para administradores. Sem login a API responde 401; sem permissão, 403.
 
 ### Catálogo
-*   Home com destaques (em alta, populares, mais bem avaliados e em cartaz).
+*   Home com carrossel de destaques da semana (em alta, com populares como alternativa), sinopse, nota do TMDB e atalho para avaliar. O catálogo completo fica na aba Filmes.
 *   Busca por título com filtros de gênero, ano e ordenação (popularidade ou nota), inclusive quando há texto na busca.
-*   Página do filme com sinopse, elenco, direção e gêneros. Um filme inexistente mostra "Filme não encontrado".
+*   Página do filme com sinopse, elenco (até 12 nomes), direção e gêneros. Um filme inexistente mostra "Filme não encontrado".
 *   **Modo degradado:** se o TMDB estiver indisponível (ou a chave for inválida), a busca e a home usam os filmes já salvos no banco local e exibem um aviso.
 
 ### Registro de filmes
@@ -46,6 +46,7 @@ O **Cinelog** é uma plataforma web para registro e catalogação de filmes, ins
     *   **Editar registro** altera o registro mais recente.
     *   **Registrar de novo** cria uma nova entrada no diário (assistiu outra vez).
     *   **Remover avaliação** apaga todos os registros do filme, com confirmação. O filme continua marcado como visto.
+*   **Só filmes já lançados** podem ser marcados como vistos, avaliados ou curtidos (a Watchlist aceita também os que ainda vão estrear).
 *   Um filme com registros no diário não pode ser desmarcado como visto. É preciso remover os registros antes.
 
 ### Perfil
@@ -55,58 +56,25 @@ O **Cinelog** é uma plataforma web para registro e catalogação de filmes, ins
     *   **Perfil:** favoritos, avaliados recentemente e diário recente. No diário, cada entrada pode ser excluída individualmente.
     *   **Atividade:** linha do tempo com todas as ações (assistiu, avaliou, curtiu, adicionou à watchlist, criou ou alimentou listas).
     *   **Filmes:** todos os filmes vistos, sem repetição e com a nota mais recente.
+    *   **Curtidos:** todos os filmes curtidos.
     *   **Watchlist:** filmes guardados para ver.
     *   **Listas:** criar, abrir, remover filmes e excluir listas. Os filmes são adicionados pela página de cada filme.
 
 ### Painel administrativo (`/admin`)
-*   Dashboard com indicadores, séries diárias, rankings, mapa de calor de atividade e falhas de login por IP e por conta.
+*   Dashboard com indicadores, séries diárias, rankings, dispersão de avaliações x nota média, mapa de calor de atividade e falhas de login por IP e por conta.
 *   Histórico de logins (sucesso e falha, com IP e navegador), usuários, listas, auditoria e erros, atividades e exportação em CSV.
 *   Desativar e reativar usuários, alterar o papel (usuário/admin) e excluir listas. As ações destrutivas pedem confirmação e ficam registradas na auditoria.
+*   **Auditoria (`GET /api/auditoria`, escopo `auditoria:read`):** login, falha de login, refresh, reutilização de refresh, logout, sessão expirada por inatividade, acesso negado (falta de permissão, token ausente ou token inválido) e as operações de criação, edição e exclusão (avaliações, visto, curtidas, watchlist, listas, favoritos e perfil), com o `sid` quando há sessão. A expiração normal do access token não é registrada como tentativa inválida.
 
 ### Experiência
 *   Confirmações e avisos com diálogos e *toasts* próprios do app, sem `alert()`/`confirm()` do navegador.
 
 ---
 
-## Equivalência com o Roteiro (Versões 1 a 9)
-
-O trabalho reproduz o estudo de caso do roteiro (*Estudo de Caso - Sistema Distribuído*) **até a versão 9**. Em relação ao exemplo de vendas, o Cinelog troca:
-*   **a tecnologia:** Flask no lugar do FastAPI e React no lugar do Streamlit (a linguagem continua sendo Python no backend);
-*   **o modelo conceitual:** uma plataforma de filmes no lugar do CRUD de `vendas`.
-
-| Versão do roteiro | Conceito | Onde está no Cinelog |
-|---|---|---|
-| **Versão 1** | CRUD REST, validação, códigos HTTP | `routes/me.py` (diário, listas, watchlist, favoritos), Pydantic em `schemas.py`, respostas 201/204/400/404/409/422 |
-| **Versão 2** | Modelagem dos dados | `models.py`. A API Key usada na versão 2 do roteiro foi substituída pelo JWT, assim como o próprio roteiro faz a partir da versão 4 |
-| **Versão 3** | Persistência com ORM | SQLAlchemy com SQLite (desenvolvimento) ou PostgreSQL (Docker) |
-| **Versão 4** | Usuários, hash de senha, JWT Bearer, login no frontend | `POST /api/auth/register` e `/token`, hash Werkzeug, header `Authorization: Bearer` |
-| **Versão 5** | RBAC (perfis `user`/`admin`) | O papel define os scopes. O painel `/admin` só abre para admin |
-| **Versão 6** | Fluxo OAuth2 Password e `GET /me` | `POST /api/auth/token` aceita **formulário** (`username`, `password`, `grant_type=password`) ou JSON e devolve `access_token` + `token_type: bearer`. `GET /api/me` valida o token. Se o token é recusado, o frontend faz logout local |
-| **Versão 7** | Autorização por **scopes**, 401 x 403 | Scopes no JWT exigidos por rota com `@auth_required("diario:write")` etc. **401** = sem token, token inválido/expirado ou sessão encerrada. **403** = autenticado sem o scope. As permissões são **reconferidas no banco** a cada requisição: um admin rebaixado perde os scopes de admin na hora |
-| **Versão 8** | Refresh token, rotação e renovação automática | Access token de 15 min e refresh token de 7 dias, guardado **só como hash**. `POST /api/auth/refresh` **rotaciona** o token; reapresentar um refresh antigo encerra a sessão (detecção de reuso). `POST /api/auth/logout` revoga. O frontend (`api.ts`) renova antes de expirar e, se receber 401, renova e **repete a chamada**. Há também um contador local de inatividade |
-| **Versão 9** | Sessão no backend, inatividade e auditoria | Tabela `sessions`, com o **`sid` gravado no JWT**. A inatividade de **30 min é validada no servidor**: cada requisição renova o prazo e, se ele estourar, a sessão é revogada e a API responde 401. A tabela `audit_logs` registra usuário, ação, recurso, id, resultado (sucesso/falha) e detalhes para login, logout, CRUD, acessos negados (401/403) e expiração de sessão. `GET /api/auditoria` exige o scope `auditoria:read` (parâmetros `limite` de 1 a 500, `acao` e `resultado`) |
-
-**Scopes**
-*   **Usuário:** `perfil:read`, `perfil:write`, `diario:read`, `diario:write`, `listas:read`, `listas:write`.
-*   **Admin:** os do usuário, mais `admin:read`, `admin:write` e `auditoria:read`.
-
-**Rotas de autenticação**
-
-| Método e rota | Função |
-|---|---|
-| `POST /api/auth/register` | Cria a conta e já abre uma sessão (201) |
-| `POST /api/auth/token` | Login (OAuth2 Password). `/api/auth/login` é um alias |
-| `POST /api/auth/refresh` | `{"refresh_token": "..."}` → novo par de tokens (mesmo `sid`) |
-| `POST /api/auth/logout` | Revoga a sessão. Aceita o access token mesmo expirado ou o refresh token |
-| `GET /api/me` | Perfil, `sid` da sessão e scopes efetivos |
-| `GET /api/auditoria` | Trilha de auditoria (scope `auditoria:read`) |
-
----
-
 ## Tecnologias Utilizadas
 
 ### **Backend**
-*   **Flask + SQLAlchemy + Pydantic + PyJWT:** Flask foi escolhido por ser leve e explícito (blueprints, serviços). O Pydantic é usado para validação rigorosa de entradas, enquanto o JWT garante uma autenticação sem estado (stateless) ideal para escalabilidade horizontal.
+*   **Flask + SQLAlchemy + Pydantic + PyJWT** (versões fixas em `backend/requirements.txt`): Flask foi escolhido por ser leve e explícito (blueprints, serviços). O Pydantic é usado para validação rigorosa de entradas, enquanto o JWT (access token curto + refresh token) faz a autenticação, e as sessões ficam no banco, o que mantém a API escalável e permite revogar o acesso.
 *   **PostgreSQL:** Banco de dados relacional (utiliza SQLite em ambiente de testes).
 *   **Cache:** Sem Redis. O cache é feito em memória (TTL de 10 minutos) e em banco (filmes sincronizados por 7 dias), o que é suficiente para o porte do projeto.
 
@@ -140,9 +108,9 @@ cinelog/
 │   │   ├── __init__.py      # App factory, tratamento de erros, logs JSON
 │   │   ├── models.py        # Modelos do SQLAlchemy
 │   │   ├── schemas.py       # Validações com Pydantic
-│   │   ├── security.py      # JWT, scopes, refresh token, sessões, inatividade e auditoria
+│   │   ├── security.py      # JWT, refresh, sessões, scopes e auditoria
 │   │   ├── seed.py          # Script para popular o banco inicial
-│   │   ├── routes/          # Controladores (auth, movies, me, admin, audit)
+│   │   ├── routes/          # Controladores (auth, movies, me, admin, auditoria)
 │   │   └── services/        # Integração externa (tmdb.py)
 │   ├── tests/               # Testes unitários e de integração
 │   └── requirements.txt
@@ -169,8 +137,9 @@ erDiagram
   USERS ||--o{ FAVORITES : "escolhe (máx. 4)"
   USERS ||--o{ LISTS : cria
   USERS ||--o{ ACTIVITIES : gera
-  USERS ||--o{ AUDIT_LOGS : "gera eventos auditados"
-  USERS ||--o{ SESSIONS : "abre (sid, refresh token)"
+  USERS ||--o{ SESSIONS : "abre (sid)"
+  SESSIONS ||--o{ REFRESH_TOKENS : "emite (rotação)"
+  USERS |o--o{ AUDIT_LOGS : "origina eventos"
   MOVIES ||--o{ RATINGS : recebe
   MOVIES ||--o{ LIKES : recebe
   MOVIES ||--o{ WATCHLIST : "está em"
@@ -180,6 +149,59 @@ erDiagram
   MOVIES ||--o{ LIST_ITEMS : "aparece em"
   MOVIES }o--o{ GENRES : "movie_genres"
   MOVIES ||--o{ ACTIVITIES : referencia
+
+  USERS {
+    int id PK
+    string username UK
+    string email UK
+    string password_hash
+    string role "user ou admin"
+    bool active
+    string bio
+    string avatar_url
+    datetime created_at
+  }
+  MOVIES {
+    int id PK "id do TMDB"
+    string title
+    string release_date
+    int runtime
+    float vote
+    string director
+    datetime fetched_at
+  }
+  RATINGS {
+    int id PK
+    int user_id FK
+    int movie_id FK
+    float score "0,5 a 5"
+    text review
+    bool liked
+    datetime watched_at
+  }
+  SESSIONS {
+    string id PK "sid"
+    int user_id FK
+    string scope
+    datetime last_activity
+    datetime ended_at
+    string end_reason
+  }
+  REFRESH_TOKENS {
+    int id PK
+    string sid FK
+    string token_hash UK "SHA-256"
+    datetime expires_at
+    datetime revoked_at
+    int replaced_by
+  }
+  AUDIT_LOGS {
+    int id PK
+    int actor_id FK
+    string action
+    string detail
+    datetime created_at
+  }
 ```
 
 ---
@@ -192,78 +214,74 @@ erDiagram
 *   Docker (opcional, para execução via containers)
 *   **Chave TMDB:** Crie uma conta em [themoviedb.org](https://www.themoviedb.org/), acesse Configurações > API e copie a *API Key (v3)*.
 
-> ⚠️ **Aviso de Migração Importante:** Devido a alterações recentes no banco (adição de `avatar_url`, `liked` e remoção de restrição única em `ratings`), se você possui um banco antigo, **você deve deletá-lo** para que o SQLAlchemy recrie a estrutura corretamente (o projeto não utiliza Alembic).
-> Execute: `rm backend/instance/cinelog.db`
 
 ### Opção 1: Via Docker Compose
-1. Defina a chave no ambiente e suba os containers:
 ```bash
 TMDB_API_KEY=sua_chave docker compose up --build
 ```
-No PowerShell: `$env:TMDB_API_KEY="sua_chave"; docker compose up --build`
+No PowerShell: `$env:TMDB_API_KEY="sua_chave"; docker compose up --build`. Depois acesse `http://localhost:5173`.
 
-2. Acesse o frontend em `http://localhost:5173`.
+### Opção 2: Execução Manual (dois terminais)
 
-### Opção 2: Execução Manual
-O `.env.example` já vem configurado com **SQLite**, então não é preciso instalar banco de dados. O Flask lê o `.env` sozinho (via `python-dotenv`).
-
-**1. Backend** (no terminal do VS Code, a partir da pasta do projeto)
+**Terminal 1: backend**
 
 Windows (PowerShell):
 ```powershell
 cd backend
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-copy .env.example .env
-flask --app wsgi run --port 5000
+copy .env.example .env          # edite o .env e informe TMDB_API_KEY
+$env:DATABASE_URL="sqlite:///cinelog.db"   # opcional: SQLite local, sem Postgres do Docker
+$env:TMDB_API_KEY="sua_chave"
+python -m flask --app wsgi init-db         # cria as tabelas e o seed, se quiser
+python -m flask --app wsgi run --port 5000
 ```
 
-Linux/macOS:
+Linux/Mac:
 ```bash
 cd backend
-python3 -m venv .venv
-source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
+cp .env.example .env            # edite o .env e informe TMDB_API_KEY e SECRET_KEY
+export DATABASE_URL="sqlite:///cinelog.db"   # opcional: SQLite local, sem Postgres do Docker
+export $(grep -v '^#' .env | xargs)
+flask --app wsgi init-db
 flask --app wsgi run --port 5000
 ```
 
-> Opcional: coloque sua chave do TMDB em `TMDB_API_KEY` no `.env`. Sem ela, o app funciona com os filmes do banco local e exibe o aviso de modo degradado.
-> Se o PowerShell bloquear o `Activate.ps1`, rode antes `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`.
-
-**2. Frontend** (em um **segundo** terminal)
+**Terminal 2: frontend**
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
+Acesse `http://localhost:5173`. O frontend encaminha `/api` para a API em `localhost:5000`.
 
-Acesse `http://localhost:5173`. A API fica em `http://localhost:5000`, e o Vite encaminha as chamadas `/api` para ela.
+### Variáveis de ambiente
+| Variável | Padrão | Função |
+|---|---|---|
+| `TMDB_API_KEY` | (vazio) | Chave do TMDB; sem ela o app usa o banco local |
+| `DATABASE_URL` | `sqlite:///cinelog.db` | Banco de dados. Para PostgreSQL com o driver psycopg 3 use `postgresql+psycopg://usuario:senha@host:5432/banco` |
+| `SECRET_KEY` | `dev-secret-change-me` | Assinatura dos JWT (**troque em produção**; com o valor padrão a API registra um aviso no log) |
+| `ACCESS_MINUTES` | 15 | Validade do access token |
+| `REFRESH_DAYS` | 7 | Validade do refresh token |
+| `INACTIVITY_MINUTES` | 30 | Limite de inatividade da sessão |
+| `CORS_ORIGINS` | `http://localhost:5173` | Origens permitidas |
+| `AUTO_INIT` | 1 | Cria as tabelas ao iniciar |
 
 ### Inicialização do Banco
-Por padrão (`AUTO_INIT=1`), a API cria as tabelas e aplica o seed ao iniciar, o que basta para o desenvolvimento local. Com vários workers (gunicorn no Docker), use `AUTO_INIT=0` e rode uma vez, antes de subir a API:
-```bash
-flask --app wsgi init-db
-```
-O `Dockerfile` do backend e o `docker-compose.yml` já fazem isso automaticamente.
+Com `AUTO_INIT=1` a API cria as tabelas e o seed ao iniciar. Com vários workers (gunicorn) use `AUTO_INIT=0` e rode `flask --app wsgi init-db` antes. O Docker já faz isso.
 
-Bancos criados por versões anteriores do Cinelog **não precisam ser apagados**. Ao iniciar, a API cria a tabela `sessions` e adiciona as colunas novas da auditoria (`resource`, `resource_id` e `result`) sem perder os dados existentes.
-
-**Variáveis de sessão** (opcionais, no `.env`):
-*   `ACCESS_TOKEN_MINUTES`: validade do access token (padrão 15).
-*   `REFRESH_TOKEN_DAYS`: validade do refresh token (padrão 7).
-*   `SESSION_IDLE_MINUTES`: limite de inatividade (padrão 30).
-
-Para demonstrar a expiração em sala, use valores curtos, por exemplo `ACCESS_TOKEN_MINUTES=1` e `SESSION_IDLE_MINUTES=2`.
+> **Banco já existente:** `init-db` só **adiciona tabelas novas** (como `sessions` e `refresh_tokens`) e não altera as existentes. Se aparecer "Erro interno" ao criar conta ou entrar, rode `init-db` de novo ou apague o banco (`backend/instance/cinelog.db`) para recriá-lo do zero.
 
 ### Credenciais de Demonstração
 *   **Admin:** Usuário `admin` | Senha `admin12345` *(Acesse o painel em `/admin`)*
 *   **Usuário Padrão:** Usuário `demo` | Senha `demo12345`
 
 ### Testes e Documentação
-*   **Testes do Backend:** `cd backend && pytest`. São 33 testes, entre eles os de token OAuth2, scopes (401 x 403), rotação e reuso de refresh token, logout, inatividade e auditoria.
-*   **Documentação da API:** `http://localhost:5000/api/docs` (lista em JSON de todas as rotas, com métodos e descrição)
+*   **Testes do Backend:** `cd backend && pytest`. Cobrem cadastro, validação, diário, visto, curtidas, listas e admin (`test_api.py`) e as versões 4 a 9 do roteiro (`test_sessao.py`): OAuth2 Password, scopes 401 e 403, refresh com rotação e reutilização, logout, access expirado, inatividade, auditoria e `PATCH` parcial.
+*   **Documentação da API:** `http://localhost:5000/api/docs` (lista em JSON de todas as rotas, com métodos e descrição; não há Swagger porque o Flask não o gera sozinho)
 
 ---
 
@@ -272,21 +290,17 @@ Para demonstrar a expiração em sala, use valores curtos, por exemplo `ACCESS_T
 *   **Processos Independentes:** Frontend, API e Banco de Dados rodam como processos separados, comunicando-se via HTTP/REST e SQL. Eles podem facilmente ser hospedados em máquinas diferentes apenas alterando `API_URL`, `DATABASE_URL` e `CORS_ORIGINS`.
 *   **Integração com Serviço Externo (TMDB):** Isolada em `services/tmdb.py`, com timeout e tratamento de falhas (HTTP 502 padronizado).
 *   **Degradação Graciosa:** Se a API do TMDB cair, as rotas de home, busca e filmes salvos continuam funcionando perfeitamente puxando dados do banco local.
-*   **Persistência Centralizada:** Uso do PostgreSQL compartilhado. O JWT carrega a identidade e os scopes, e as sessões (`sid`, refresh token e última atividade) ficam no banco compartilhado. Assim, qualquer worker ou réplica da API (ex.: Gunicorn com vários workers) valida, renova ou encerra a sessão de qualquer usuário, sem afinidade de servidor (*sticky session*).
+*   **Persistência Centralizada:** Uso do PostgreSQL compartilhado. Como o estado da sessão fica no banco (e não na memória do processo), qualquer instância da API valida o mesmo token, o que permite escalar horizontalmente (ex.: Gunicorn com vários workers).
 *   **Observabilidade:** Logs estruturados em JSON por requisição, trilha de auditoria e registro de erros consultáveis diretamente no painel admin.
-*   **Segurança:**
-    *   senhas com hash forte (Werkzeug);
-    *   RBAC (usuário/admin) e autorização por scopes, com 401 x 403;
-    *   access token curto com refresh token rotativo, guardado só como hash;
-    *   sessão revogável com inatividade validada no servidor;
-    *   auditoria de acessos negados e validação de entrada com Pydantic.
+*   **Segurança:** senhas com hash (Werkzeug), RBAC (usuário/admin) com escopos por rota, OAuth2 Password, refresh token com rotação (só o hash é guardado), sessão com limite de inatividade, auditoria de eventos e validação de entrada com Pydantic.
 
 ---
 
 ## ⚠️ Limitações Conhecidas
-1.  **Migrações de Banco:** O projeto usa `db.create_all()` mais uma migração leve (`upgrade_schema()`), em vez de uma ferramenta como o Alembic. Mudanças futuras no `models.py` que alterem tabelas existentes precisarão ser incluídas nessa função, ou o banco de desenvolvimento terá de ser recriado.
+1.  **Migrações de Banco:** O projeto usa `db.create_all()` em vez de ferramentas como Alembic. Alterações futuras no `models.py` exigirão exclusão manual do banco de dados no ambiente de desenvolvimento.
 2.  **Cache em Memória:** O cache em memória é por processo. Se a API for escalada para múltiplos workers, cada um terá seu próprio cache (o cache em banco mitiga esse problema para os filmes do TMDB).
-3.  **Testes só no backend:** O backend tem testes automatizados (`pytest`); o frontend é validado apenas pela checagem de tipos e pelo build (`npm run build`), sem testes de interface.
+3.  **Tokens no `localStorage`:** o refresh token fica no navegador, o que é simples para o projeto, mas um cookie `HttpOnly` seria mais seguro em produção.
+4.  **Testes só no backend:** O backend tem testes automatizados (`pytest`); o frontend é validado apenas pela checagem de tipos e pelo build (`npm run build`), sem testes de interface.
 
 ---
 

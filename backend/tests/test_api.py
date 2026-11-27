@@ -8,8 +8,8 @@ def client():
     return app.test_client()
 
 
-def auth(c, u="demo", p="demo12345"):
-    t = c.post("/api/auth/token", data={"username": u, "password": p}).json["access_token"]
+def auth(c, u, p):
+    t = c.post("/api/auth/login", json={"username": u, "password": p}).json["token"]
     return {"Authorization": f"Bearer {t}"}
 
 
@@ -43,7 +43,7 @@ def test_degraded_home_and_permissions(client):
     assert client.get("/api/admin/stats", headers=auth(client, "admin", "admin12345")).json["users"] == 2
 
 
-# ---------- Marcação de "visto" consistente ----------
+# ---------- B1: "visto" consistente ----------
 def test_unmark_watched_blocked_when_rated(client):
     h = auth(client, "demo", "demo12345")
     client.put("/api/me/movies/603/rating", json={"score": 4}, headers=h)
@@ -62,7 +62,7 @@ def test_mark_and_unmark_watched_without_rating(client):
     assert client.get("/api/me", headers=h).json["counts"]["films"] == 0
 
 
-# ---------- Curtida com uma fonte de verdade ----------
+# ---------- B2: curtida com uma fonte de verdade ----------
 def test_unlike_updates_latest_diary_entry(client):
     h = auth(client, "demo", "demo12345")
     client.put("/api/me/movies/603/rating", json={"score": 4, "liked": True}, headers=h)
@@ -72,7 +72,7 @@ def test_unlike_updates_latest_diary_entry(client):
     assert client.get("/api/me/ratings", headers=h).json[0]["liked"] is False
 
 
-# ---------- Remoção de avaliação ----------
+# ---------- B3: remoção de avaliação ----------
 def test_delete_rating_removes_all_logs_but_keeps_watched(client):
     h = auth(client, "demo", "demo12345")
     client.put("/api/me/movies/603/rating", json={"score": 3}, headers=h)
@@ -97,7 +97,7 @@ def test_delete_single_diary_entry_and_ownership(client):
     assert client.get("/api/movies/603", headers=h).json["user"]["rating"] == 3
 
 
-# ---------- Validações ----------
+# ---------- B4: validações ----------
 def test_invalid_search_params_do_not_crash(client):
     for qs in ("genre=abc", "year=abcd", "year=99999", "sort=xyz", "q=matrix&genre=abc"):
         r = client.get(f"/api/movies/?{qs}")
@@ -108,7 +108,9 @@ def test_invalid_search_params_do_not_crash(client):
 def test_non_object_json_body_is_400(client):
     assert client.post("/api/auth/login", json=[]).status_code == 400
     assert client.post("/api/auth/login", json="texto").status_code == 400
-    assert client.post("/api/auth/login").status_code == 422  # sem corpo: validação acusa os campos
+    # sem corpo, o login cai no formato de formulário do OAuth2 (V6) e as credenciais vazias são recusadas
+    assert client.post("/api/auth/login").status_code == 401
+    assert client.post("/api/auth/register").status_code == 422  # sem corpo: a validação acusa os campos
 
 
 def test_profile_username_and_avatar_validation(client):
@@ -120,7 +122,7 @@ def test_profile_username_and_avatar_validation(client):
     assert r.status_code == 200 and r.json["username"] == "demo_2"
 
 
-# ---------- Inicialização ----------
+# ---------- B5: inicialização ----------
 def test_auto_init_disabled_and_init_db_command():
     app = create_app({"SQLALCHEMY_DATABASE_URI": "sqlite://", "TESTING": True, "AUTO_INIT": False})
     from sqlalchemy import inspect
@@ -133,7 +135,7 @@ def test_auto_init_disabled_and_init_db_command():
         assert "users" in inspect(db.engine).get_table_names()
 
 
-# ---------- Cache limitado e listas do admin ----------
+# ---------- B6: cache limitado e listas do admin ----------
 def test_tmdb_cache_is_bounded(monkeypatch):
     from app.services import tmdb
     monkeypatch.setattr(tmdb, "MAX_ENTRIES", 3)
@@ -150,7 +152,7 @@ def test_admin_lists_show_owner(client):
     assert rows[0]["owner"] == "demo" and rows[0]["name"] == "Favoritos"
 
 
-# ---------- Datas com fuso (Z) ----------
+# ---------- B7: datas com fuso (Z) ----------
 def test_dates_are_serialized_as_utc(client):
     h = auth(client, "demo", "demo12345")
     client.put("/api/me/movies/603/rating", json={"score": 4}, headers=h)
@@ -161,7 +163,7 @@ def test_dates_are_serialized_as_utc(client):
     assert client.get("/api/admin/logins", headers=ha).json[0]["quando"].endswith("Z")
 
 
-# ---------- PUT edita, POST cria novo registro ----------
+# ---------- B8: PUT edita, POST cria novo registro ----------
 def test_put_edits_latest_entry_instead_of_duplicating(client):
     h = auth(client, "demo", "demo12345")
     r1 = client.put("/api/me/movies/603/rating", json={"score": 3, "review": "ok"}, headers=h)
@@ -195,7 +197,7 @@ def test_put_keeps_liked_when_not_sent(client):
     assert client.get("/api/movies/603", headers=h).json["user"]["liked"] is True
 
 
-# ---------- Login por e-mail ----------
+# ---------- B10: login por e-mail ----------
 def test_login_with_email_case_insensitive(client):
     for ident in ("demo", "demo@cinelog.dev", "Demo@Cinelog.DEV", " demo@cinelog.dev "):
         r = client.post("/api/auth/login", json={"username": ident, "password": "demo12345"})
@@ -208,7 +210,7 @@ def test_login_with_email_case_insensitive(client):
                                                    "password": "senha1234"}).status_code == 409
 
 
-# ---------- Busca com texto respeita sort=rating ----------
+# ---------- B11: busca com texto respeita sort=rating ----------
 def test_text_search_sorted_by_rating(client, monkeypatch):
     from app.services import tmdb
     fake = {"results": [{"id": i, "title": f"F{i}", "vote_average": v} for i, v in ((1, 6.1), (2, 8.7), (3, 7.4))]}
@@ -218,7 +220,7 @@ def test_text_search_sorted_by_rating(client, monkeypatch):
     assert [r["id"] for r in client.get("/api/movies/?q=f").json["results"]] == [1, 2, 3]
 
 
-# ---------- Filme inexistente no TMDB é 404, não 502 ----------
+# ---------- B12: filme inexistente no TMDB é 404, não 502 ----------
 def test_tmdb_404_is_not_found(monkeypatch):
     from app.services import tmdb
     app = create_app({"SQLALCHEMY_DATABASE_URI": "sqlite://", "TESTING": True, "TMDB_API_KEY": "x"})
@@ -232,7 +234,7 @@ def test_tmdb_404_is_not_found(monkeypatch):
     assert c.put("/api/me/movies/999999999/watchlist", headers=h).status_code == 404
 
 
-# ---------- Filmes vistos do perfil ----------
+# ---------- B13: filmes vistos do perfil ----------
 def test_watched_list_matches_counter(client):
     h = auth(client, "demo", "demo12345")
     client.put("/api/me/movies/550/watched", headers=h)                       # visto sem nota
@@ -242,160 +244,3 @@ def test_watched_list_matches_counter(client):
     assert sorted(f["id"] for f in films) == [550, 603]                      # sem duplicar
     assert {f["id"]: f["score"] for f in films} == {550: None, 603: 5}       # nota mais recente
     assert client.get("/api/me", headers=h).json["counts"]["films"] == len(films)
-
-def login(c, u="demo", p="demo12345", **kw):
-    return c.post("/api/auth/token", data={"username": u, "password": p, "grant_type": "password"}, **kw)
-
-
-def bearer(t):
-    return {"Authorization": f"Bearer {t}"}
-
-
-def logs(c, acao):
-    return c.get(f"/api/auditoria?acao={acao}", headers=auth(c, "admin", "admin12345")).json
-
-
-# ---------- Fluxo OAuth2 Password ----------
-def test_token_endpoint_form_and_json(client):
-    r = login(client)
-    assert r.status_code == 200
-    d = r.json
-    assert d["token_type"] == "bearer" and d["expires_in"] == 15 * 60
-    assert d["refresh_token"].startswith(d["sid"] + ".") and d["refresh_expires_in"] > 6 * 86400
-    assert "auditoria:read" not in d["scope"].split() and "diario:write" in d["scope"].split()
-    assert client.post("/api/auth/token", json={"username": "demo", "password": "demo12345"}).status_code == 200
-    me = client.get("/api/me", headers=bearer(d["access_token"])).json
-    assert me["username"] == "demo" and me["sid"] == d["sid"] and "perfil:read" in me["scopes"]
-
-
-# ---------- Scopes, 401 x 403 e permissões conferidas no banco ----------
-def test_scopes_401_vs_403(client):
-    assert client.get("/api/auditoria").status_code == 401                         # sem token
-    assert client.get("/api/auditoria", headers=bearer("lixo")).status_code == 401  # token inválido
-    r = client.get("/api/auditoria", headers=auth(client))
-    assert r.status_code == 403 and "auditoria:read" in r.json["error"]           # autenticado sem scope
-    negados = logs(client, "auth.denied")
-    assert {x["resultado"] for x in negados} == {"falha"} and len(negados) >= 3
-    assert any("motivo=scope" in x["detalhes"] for x in negados)
-
-
-def test_demoted_admin_loses_admin_scopes_immediately(client):
-    tok = login(client, "admin", "admin12345").json["access_token"]
-    assert client.get("/api/admin/stats", headers=bearer(tok)).status_code == 200
-    from app.models import db, User
-    with client.application.app_context():
-        User.query.filter_by(username="admin").one().role = "user"
-        db.session.commit()
-    assert client.get("/api/admin/stats", headers=bearer(tok)).status_code == 403  # mesmo token, papel novo
-
-
-# ---------- Refresh token com rotação e revogação ----------
-def test_refresh_rotation_and_reuse_detection(client):
-    d = login(client).json
-    r = client.post("/api/auth/refresh", json={"refresh_token": d["refresh_token"]})
-    assert r.status_code == 200
-    n = r.json
-    assert n["sid"] == d["sid"] and n["refresh_token"] != d["refresh_token"]
-    assert client.get("/api/me", headers=bearer(n["access_token"])).status_code == 200
-    # reapresentar o refresh antigo = possível roubo: a sessão inteira é revogada
-    r = client.post("/api/auth/refresh", json={"refresh_token": d["refresh_token"]})
-    assert r.status_code == 401 and "reutilizado" in r.json["error"]
-    assert client.get("/api/me", headers=bearer(n["access_token"])).status_code == 401
-    assert client.post("/api/auth/refresh", json={"refresh_token": n["refresh_token"]}).status_code == 401
-    assert logs(client, "auth.refresh_reuse")
-
-
-def test_logout_revokes_session(client):
-    d = login(client).json
-    assert client.post("/api/auth/logout", headers=bearer(d["access_token"])).status_code == 200
-    assert client.get("/api/me", headers=bearer(d["access_token"])).status_code == 401   # JWT ainda não expirou
-    assert client.post("/api/auth/refresh", json={"refresh_token": d["refresh_token"]}).status_code == 401
-    assert logs(client, "auth.logout")[0]["recurso_id"] == d["sid"]
-
-
-def test_expired_access_token_is_renewed_with_refresh():
-    from app import create_app
-    app = create_app({"SQLALCHEMY_DATABASE_URI": "sqlite://", "TESTING": True, "TMDB_API_KEY": "",
-                      "ACCESS_TOKEN_MINUTES": -1})  # access token já nasce expirado
-    c = app.test_client()
-    d = login(c).json
-    r = c.get("/api/me", headers=bearer(d["access_token"]))
-    assert r.status_code == 401 and r.json["error"] == "Token expirado"
-    assert c.post("/api/auth/refresh", json={"refresh_token": d["refresh_token"]}).status_code == 200
-
-
-# ---------- Sessão no backend, inatividade e auditoria ----------
-def _age_session(client, sid, minutes):
-    from datetime import timedelta
-    from app.models import db, UserSession
-    with client.application.app_context():
-        s = db.session.get(UserSession, sid)
-        s.last_activity -= timedelta(minutes=minutes)
-        db.session.commit()
-
-
-def test_idle_timeout_is_enforced_by_backend(client):
-    d = login(client).json
-    assert client.get("/api/me", headers=bearer(d["access_token"])).status_code == 200
-    _age_session(client, d["sid"], 31)
-    r = client.get("/api/me", headers=bearer(d["access_token"]))
-    assert r.status_code == 401 and "inatividade" in r.json["error"]
-    assert client.post("/api/auth/refresh", json={"refresh_token": d["refresh_token"]}).status_code == 401
-    assert logs(client, "auth.session_timeout")[0]["recurso_id"] == d["sid"]
-
-
-def test_activity_resets_idle_timer(client):
-    d = login(client).json
-    _age_session(client, d["sid"], 29)
-    assert client.get("/api/me", headers=bearer(d["access_token"])).status_code == 200  # heartbeat
-    _age_session(client, d["sid"], 29)
-    assert client.get("/api/me", headers=bearer(d["access_token"])).status_code == 200
-
-
-def test_crud_is_audited_with_resource_and_result(client):
-    h = auth(client)
-    client.put("/api/me/movies/603/rating", json={"score": 4}, headers=h)
-    client.put("/api/me/movies/603/rating", json={"score": 5}, headers=h)
-    client.delete("/api/me/ratings/999999", headers=h)
-    rows = logs(client, "diario.")
-    acoes = [(x["acao"], x["resultado"], x["usuario"]) for x in rows]
-    assert ("diario.create", "sucesso", "demo") in acoes and ("diario.update", "sucesso", "demo") in acoes
-    assert ("diario.delete", "falha", "demo") in acoes
-    criado = next(x for x in rows if x["acao"] == "diario.create")
-    assert criado["recurso"] == "diario" and criado["recurso_id"]
-
-
-def test_auditoria_limit_and_deactivation_ends_sessions(client):
-    ha = auth(client, "admin", "admin12345")
-    assert len(client.get("/api/auditoria?limite=1", headers=ha).json) == 1
-    d = login(client).json
-    demo_id = client.get("/api/me", headers=bearer(d["access_token"])).json["id"]
-    assert client.patch(f"/api/admin/users/{demo_id}", json={"active": False}, headers=ha).status_code == 200
-    assert client.get("/api/me", headers=bearer(d["access_token"])).status_code == 401
-    assert client.post("/api/auth/refresh", json={"refresh_token": d["refresh_token"]}).status_code == 401
-
-
-# ---------- Scope pedido no login, header WWW-Authenticate e auditoria do refresh ----------
-def test_requested_scopes_at_login(client):
-    r = client.post("/api/auth/token", data={"username": "demo", "password": "demo12345", "scope": "diario:read"})
-    assert r.status_code == 200 and r.json["scope"] == "diario:read"
-    h = bearer(r.json["access_token"])
-    assert client.get("/api/me/ratings", headers=h).status_code == 200
-    assert client.put("/api/me/movies/603/watched", headers=h).status_code == 403   # não pediu diario:write
-    r = client.post("/api/auth/token", data={"username": "demo", "password": "demo12345", "scope": "auditoria:read"})
-    assert r.status_code == 400 and "auditoria:read" in r.json["error"]
-
-
-def test_www_authenticate_challenge(client):
-    r = client.get("/api/auditoria")
-    assert r.status_code == 401 and r.headers["WWW-Authenticate"] == 'Bearer scope="auditoria:read"'
-    r = client.get("/api/auditoria", headers=auth(client))
-    assert r.status_code == 403 and r.headers["WWW-Authenticate"] == 'Bearer scope="auditoria:read"'
-
-
-def test_refresh_success_and_failure_are_audited(client):
-    d = login(client).json
-    client.post("/api/auth/refresh", json={"refresh_token": d["refresh_token"]})
-    client.post("/api/auth/refresh", json={"refresh_token": "x.y"})
-    rows = logs(client, "auth.refresh")
-    assert {(x["acao"], x["resultado"]) for x in rows} >= {("auth.refresh", "sucesso"), ("auth.refresh", "falha")}

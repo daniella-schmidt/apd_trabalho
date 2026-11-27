@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 
+
 interface AuthProps {
   mode: "login" | "register";
 }
@@ -18,10 +19,14 @@ export default function Auth({ mode }: AuthProps) {
   const { login, user } = useAuth();
   const nav = useNavigate();
   const [params] = useSearchParams();
-  // Motivo do fim da sessão (vem de api.ts): token expirado ou inatividade
-  const motivo = mode === "login" ? params.get("motivo") : null;
-  const sessionMsg = motivo === "inatividade" ? "Sua sessão foi encerrada por inatividade. Entre novamente."
-    : motivo === "expirou" ? "Sua sessão expirou. Entre novamente." : "";
+  const expirou = mode === "login" ? params.get("expirou") : null;
+  const EXPIROU: Record<string, string> = {
+    inatividade: "Sua sessão foi encerrada por inatividade. Entre novamente.",
+    refresh_expirado: "Seu acesso expirou (o refresh token de 7 dias venceu). Entre novamente.",
+    reuso: "Sessão encerrada por segurança: um refresh token foi reutilizado. Entre novamente.",
+    desativada: "Esta conta foi desativada.",
+  };
+  const expiredMsg = EXPIROU[expirou || ""] || "Sua sessão expirou. Entre novamente.";
 
   const isLogin = mode === "login";
 
@@ -77,21 +82,25 @@ export default function Auth({ mode }: AuthProps) {
     try {
       if (isLogin) {
         const identifier = username.trim() || email.trim();
-        // Fluxo OAuth2 Password: POST /auth/token com usuário (ou e-mail) e senha
+        // OAuth2 Password: credenciais enviadas como formulário para POST /auth/token
         const data = await api("/auth/token", {
           method: "POST",
-          body: { username: identifier, password, grant_type: "password" },
+          body: new URLSearchParams({ username: identifier, password }),
         });
-        if (!data?.access_token) throw new Error("Resposta de login inválida.");
-        login(data);
+        const token = data?.access_token || data?.token;
+        const userData = data?.user || data;
+        if (!token) throw new Error("Resposta de login inválida.");
+        login(token, userData, data?.refresh_token, data?.refresh_expires_in);
         nav("/me", { replace: true });
       } else {
         const data = await api("/auth/register", {
           method: "POST",
           body: { username: username.trim(), email: email.trim(), password },
         });
-        if (data?.access_token) {
-          login(data);
+        const token = data?.access_token || data?.token;
+        const userData = data?.user || data;
+        if (token) {
+          login(token, userData, data?.refresh_token, data?.refresh_expires_in);
           nav("/me", { replace: true });
         } else {
           nav("/login", { replace: true });
@@ -145,21 +154,6 @@ export default function Auth({ mode }: AuthProps) {
             </li>
           </ul>
         </div>
-
-        {featured && (
-          <div className="auth-showcase-card">
-            {featured.poster_url ? (
-              <img src={featured.poster_url} alt={featured.title} className="auth-showcase-poster" />
-            ) : (
-              <div className="noposter auth-showcase-poster">{featured.title}</div>
-            )}
-            <div className="auth-showcase-meta">
-              <span className="auth-showcase-label">EM DESTAQUE</span>
-              <strong>{featured.title}</strong>
-              {featured.year && <span>{featured.year}</span>}
-            </div>
-          </div>
-        )}
       </aside>
 
       {/* COLUNA 2: FORMULÁRIO */}
@@ -184,7 +178,7 @@ export default function Auth({ mode }: AuthProps) {
           </div>
 
           {error ? <div className="error" role="alert">{error}</div>
-            : sessionMsg && <div className="error" role="status">{sessionMsg}</div>}
+            : expirou && <div className="error" role="status">{expiredMsg}</div>}
 
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
             {isLogin ? (

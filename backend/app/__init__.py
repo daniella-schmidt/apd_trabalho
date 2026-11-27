@@ -4,6 +4,7 @@ from flask_cors import CORS
 from pydantic import ValidationError
 from werkzeug.exceptions import HTTPException
 from .models import db, AuditLog
+from .security import ApiError
 from .services.tmdb import TMDBError, TMDBNotFound
 
 
@@ -11,13 +12,14 @@ class JsonFormatter(logging.Formatter):
     def format(self, r):
         d = {"ts": self.formatTime(r), "level": r.levelname, "msg": r.getMessage()}
         d.update(getattr(r, "extra_data", {}))
+        if r.exc_info:
+            d["exc"] = self.formatException(r.exc_info)
         return json.dumps(d, ensure_ascii=False)
 
 
 def create_app(cfg=None):
     app = Flask(__name__)
     app.url_map.strict_slashes = False
-    app.json.sort_keys = False  # mantém a ordem dos campos (as tabelas do admin seguem essa ordem)
     app.config.update(
         SQLALCHEMY_DATABASE_URI=os.getenv("DATABASE_URL", "sqlite:///cinelog.db"),
         SECRET_KEY=os.getenv("SECRET_KEY", "dev-secret-change-me"),
@@ -26,10 +28,11 @@ def create_app(cfg=None):
         CORS_ORIGINS=os.getenv("CORS_ORIGINS", "http://localhost:5173"),
         SEED=os.getenv("SEED", "1") == "1",
         AUTO_INIT=os.getenv("AUTO_INIT", "1") == "1",
-        # Sessão: validade do access token (min), do refresh token (dias) e limite de inatividade (min)
-        ACCESS_TOKEN_MINUTES=int(os.getenv("ACCESS_TOKEN_MINUTES", "15")),
-        REFRESH_TOKEN_DAYS=int(os.getenv("REFRESH_TOKEN_DAYS", "7")),
-        SESSION_IDLE_MINUTES=int(os.getenv("SESSION_IDLE_MINUTES", "30")),
+        # Sessão e tokens (V8/V9)
+        ACCESS_MINUTES=int(os.getenv("ACCESS_MINUTES", "15")),
+        REFRESH_DAYS=int(os.getenv("REFRESH_DAYS", "7")),
+        INACTIVITY_MINUTES=float(os.getenv("INACTIVITY_MINUTES", "30")),
+        ACTIVITY_THROTTLE_S=int(os.getenv("ACTIVITY_THROTTLE_S", "30")),  # evita gravar last_activity a cada request
     )
     if cfg:
         app.config.update(cfg)
@@ -37,11 +40,13 @@ def create_app(cfg=None):
     h.setFormatter(JsonFormatter())
     app.logger.handlers = [h]
     app.logger.setLevel(logging.INFO)
+    if app.config["SECRET_KEY"] == "dev-secret-change-me" and not app.config.get("TESTING"):
+        app.logger.warning("SECRET_KEY padrão em uso: defina uma chave própria no .env (tokens podem ser forjados)")
     CORS(app, origins=app.config["CORS_ORIGINS"].split(","))
     db.init_app(app)
 
-    from .routes import auth, movies, me, admin, audit
-    for m in (auth, movies, me, admin, audit):
+    from .routes import auth, movies, me, admin, auditoria
+    for m in (auth, movies, me, admin, auditoria):
         app.register_blueprint(m.bp)
 
     @app.before_request
@@ -58,10 +63,18 @@ def create_app(cfg=None):
     def _audit(action, detail):
         try:
             db.session.rollback()
-            db.session.add(AuditLog(action=action, detail=detail[:500], result="falha"))
+            db.session.add(AuditLog(action=action, detail=detail[:500]))
             db.session.commit()
         except Exception:
             db.session.rollback()
+
+    @app.errorhandler(ApiError)
+    def _api(e):
+        resp = jsonify(error=e.message, code=e.code)
+        resp.status_code = e.status
+        if e.status == 401:
+            resp.headers["WWW-Authenticate"] = "Bearer"
+        return resp
 
     @app.errorhandler(ValidationError)
     def _val(e):
@@ -78,11 +91,7 @@ def create_app(cfg=None):
 
     @app.errorhandler(HTTPException)
     def _http(e):
-        resp = jsonify(error=e.description)
-        resp.status_code = e.code
-        if e.code in (401, 403) and g.get("www_authenticate"):
-            resp.headers["WWW-Authenticate"] = g.www_authenticate
-        return resp
+        return jsonify(error=e.description), e.code
 
     @app.errorhandler(Exception)
     def _any(e):
@@ -101,9 +110,7 @@ def create_app(cfg=None):
                         for r in app.url_map.iter_rules() if r.rule.startswith("/api")])
 
     def init_db():
-        from .models import upgrade_schema
         db.create_all()
-        upgrade_schema()
         if app.config["SEED"]:
             from .seed import seed
             seed()

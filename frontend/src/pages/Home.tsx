@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
+import { useAuth } from "../auth";
+import { Shelf } from "../components/Poster";
+import Reveal from "../components/Reveal";
 
 type Film = {
   id: number;
@@ -22,8 +25,13 @@ const formatRuntime = (mins?: number) => {
   return h > 0 ? `${h}h ${m}min` : `${m}min`;
 };
 
+const pad = (n: number) => String(n).padStart(2, "0");
+
 export default function Home() {
+  const { user } = useAuth();
   const [showcase, setShowcase] = useState<Film[]>([]);
+  const [trending, setTrending] = useState<Film[]>([]);
+  const [popular, setPopular] = useState<Film[]>([]);
   const [extra, setExtra] = useState<Record<number, Partial<Film>>>({});
   const [activeIdx, setActiveIdx] = useState(0);
   const [expanded, setExpanded] = useState(false);
@@ -39,6 +47,8 @@ export default function Home() {
         if (!alive) return;
         const hero = (d.trending?.length ? d.trending : d.popular) || [];
         setShowcase(hero.slice(0, 10));
+        setTrending((d.trending || []).slice(0, 18));
+        setPopular((d.popular || []).slice(0, 18));
       })
       .catch((e) => alive && setError(e.message || "Erro ao carregar os filmes"))
       .finally(() => alive && setLoading(false));
@@ -68,6 +78,7 @@ export default function Home() {
     const onKey = (e: KeyboardEvent) => {
       const tag = document.activeElement?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (document.querySelector(".modal-overlay, .drawer-root")) return;
       if (e.key === "ArrowLeft") prev();
       if (e.key === "ArrowRight") next();
     };
@@ -84,7 +95,8 @@ export default function Home() {
   return (
     <div className="home-page">
       <section className="cinema-hero" aria-label="Destaques da semana">
-        {bg && <div className="cinema-backdrop" style={{ backgroundImage: `url(${bg})` }} aria-hidden="true" />}
+        {/* key: a cada troca de filme o fundo entra com um fade suave */}
+        {bg && <div key={bg} className="cinema-backdrop" style={{ backgroundImage: `url(${bg})` }} aria-hidden="true" />}
         <div className="cinema-scrim" aria-hidden="true" />
 
         <div className="wrap cinema-inner">
@@ -94,6 +106,7 @@ export default function Home() {
             </div>
           ) : current ? (
             <div className="cinema-info" key={current.id}>
+              <span className="cinema-kicker">Destaque {pad(activeIdx + 1)}</span>
               <h1 className="cinema-title">{current.title}</h1>
 
               <div className="cinema-meta">
@@ -125,6 +138,7 @@ export default function Home() {
                   <svg className="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
                   Avaliar agora
                 </Link>
+                <Link to="/films" className="cinema-btn-ghost">Explorar catálogo</Link>
               </div>
             </div>
           ) : (
@@ -144,13 +158,14 @@ export default function Home() {
                 <button type="button" className="nav-square" onClick={next} aria-label="Próximo filme">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
                 </button>
+                <span className="carousel-count" aria-hidden="true"><b>{pad(activeIdx + 1)}</b> / {pad(showcase.length)}</span>
               </div>
 
               <div className="poster-rail" ref={rail} role="listbox" aria-label="Filmes em destaque">
                 {showcase.map((f, i) => (
                   <button key={f.id} type="button" role="option" aria-selected={i === activeIdx}
                     aria-label={f.title} className={`rail-card ${i === activeIdx ? "is-active" : ""}`} onClick={() => go(i)}>
-                    {f.poster ? <img src={f.poster} alt="" loading="lazy" /> : <span className="noposter">{f.title}</span>}
+                    {f.poster ? <img src={f.poster} alt="" loading="lazy" decoding="async" /> : <span className="noposter">{f.title}</span>}
                   </button>
                 ))}
                 {/* Card final: leva para a aba Filmes */}
@@ -163,6 +178,28 @@ export default function Home() {
           )}
         </div>
       </section>
+
+      {(trending.length > 0 || popular.length > 0 || !user) && (
+        <div className="wrap home-catalog">
+          <Shelf title="Em alta esta semana" items={trending}
+            action={<Link to="/films?sort=popularity" className="link-more">Ver catálogo</Link>} />
+          <Shelf title="Populares" items={popular}
+            action={<Link to="/films?sort=rating" className="link-more">Melhor avaliados</Link>} />
+
+          {!user && (
+            <Reveal className="cta-banner">
+              <div>
+                <h2>Comece o seu arquivo pessoal de cinema</h2>
+                <p className="muted">Registre o que você assiste, dê notas, escreva reviews e monte listas.</p>
+              </div>
+              <div className="cta-banner-actions">
+                <Link to="/register" className="btn">Criar conta</Link>
+                <Link to="/login" className="btn ghost">Entrar</Link>
+              </div>
+            </Reveal>
+          )}
+        </div>
+      )}
     </div>
   );
 }

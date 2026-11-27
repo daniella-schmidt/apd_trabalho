@@ -130,53 +130,16 @@ class Activity(db.Model):
                     movie=self.movie.summary() if self.movie else None)
 
 class AuditLog(db.Model):
-    """Trilha de auditoria: quem (actor), o quê (action), em qual recurso, resultado e detalhes."""
     __tablename__ = "audit_logs"
     id = db.Column(db.Integer, primary_key=True)
     actor_id = db.Column(db.ForeignKey("users.id"))
     action = db.Column(db.String(60), nullable=False)
     detail = db.Column(db.String(500), default="")
     created_at = db.Column(db.DateTime, default=now)
-    # Recurso afetado, seu id e resultado (adicionadas em bancos antigos por upgrade_schema)
-    resource = db.Column(db.String(40))
-    resource_id = db.Column(db.String(40))
-    result = db.Column(db.String(10), default="sucesso")
 
     def to_dict(self):
         return dict(id=self.id, actor_id=self.actor_id, action=self.action, detail=self.detail,
-                    resource=self.resource, resource_id=self.resource_id, result=self.result,
                     created_at=iso(self.created_at))
-
-
-class UserSession(db.Model):
-    """Sessão de login controlada pelo backend. O id é o "sid" gravado no JWT.
-    Guarda só o hash do refresh token atual; a cada renovação o hash muda (rotação)."""
-    __tablename__ = "sessions"
-    id = db.Column(db.String(32), primary_key=True)
-    user_id = db.Column(db.ForeignKey("users.id"), nullable=False, index=True)
-    refresh_hash = db.Column(db.String(64), nullable=False)
-    scopes = db.Column(db.String(400), default="", nullable=False)
-    created_at = db.Column(db.DateTime, default=now)
-    last_activity = db.Column(db.DateTime, default=now)
-    refresh_expires_at = db.Column(db.DateTime, nullable=False)
-    revoked_at = db.Column(db.DateTime)
-    revoked_reason = db.Column(db.String(30))
-
-
-def upgrade_schema():
-    """create_all() cria tabelas novas, mas não altera as existentes. Aqui adicionamos
-    as colunas novas em bancos antigos, sem precisar apagar os dados."""
-    from sqlalchemy import inspect, text
-    cols = {c["name"] for c in inspect(db.engine).get_columns("audit_logs")}
-    novas = {"resource": "VARCHAR(40)", "resource_id": "VARCHAR(40)",
-             "result": "VARCHAR(10) DEFAULT 'sucesso'"}
-    with db.engine.begin() as con:
-        for nome, tipo in novas.items():
-            if nome not in cols:
-                con.execute(text(f"ALTER TABLE audit_logs ADD COLUMN {nome} {tipo}"))
-        if "result" not in cols:  # registros antigos de falha não podem ficar como "sucesso"
-            con.execute(text("UPDATE audit_logs SET result = 'falha' "
-                             "WHERE action LIKE '%failed' OR action LIKE 'error.%'"))
         
 class Watched(db.Model):
     __tablename__ = "watched"
@@ -191,3 +154,26 @@ class Favorite(db.Model):
     movie_id = db.Column(db.ForeignKey("movies.id"), primary_key=True)
     position = db.Column(db.Integer, default=0)
     movie = db.relationship("Movie")
+
+class UserSession(db.Model):
+    """Sessão controlada pelo backend (V9). O id é o `sid` presente nos tokens."""
+    __tablename__ = "sessions"
+    id = db.Column(db.String(32), primary_key=True)
+    user_id = db.Column(db.ForeignKey("users.id"), nullable=False, index=True)
+    scope = db.Column(db.String(300), default="")          # escopos concedidos no login (V7)
+    created_at = db.Column(db.DateTime, default=now)
+    last_activity = db.Column(db.DateTime, default=now)    # base do limite de inatividade
+    ended_at = db.Column(db.DateTime)
+    end_reason = db.Column(db.String(20))                  # logout | inatividade | desativada | reuso
+
+
+class RefreshToken(db.Model):
+    """Refresh token opaco: só o hash SHA-256 é guardado (V8)."""
+    __tablename__ = "refresh_tokens"
+    id = db.Column(db.Integer, primary_key=True)
+    sid = db.Column(db.ForeignKey("sessions.id"), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), unique=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=now)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    revoked_at = db.Column(db.DateTime)
+    replaced_by = db.Column(db.Integer)                    # id do token que o substituiu na rotação

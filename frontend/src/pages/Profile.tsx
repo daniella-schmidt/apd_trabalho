@@ -5,11 +5,12 @@ import { useAuth } from "../auth";
 import Poster, { Row } from "../components/Poster";
 import { BarChart } from "../components/Charts";
 import { useConfirm, useToast } from "../components/Feedback";
-import SessionCard from "../components/SessionCard";
+import SessionInfo from "../components/SessionInfo";
+import { sfx } from "../sound";
 
 const MAX_FAVS = 4;
 const TABS: [string, string][] = [
-  ["profile", "Perfil"], ["activity", "Atividade"], ["films", "Filmes"], ["watchlist", "Watchlist"], ["lists", "Listas"],
+  ["profile", "Perfil"], ["activity", "Atividade"], ["films", "Filmes"], ["likes", "Curtidos"], ["watchlist", "Watchlist"], ["lists", "Listas"],
 ];
 
 function Avatar({ url, name, small }: { url?: string; name: string; small?: boolean }) {
@@ -47,6 +48,7 @@ export default function Profile() {
   const [favs, setFavs] = useState<any[]>([]);
   const [lists, setLists] = useState<any[]>([]);
   const [films, setFilms] = useState<any[]>([]);
+  const [likes, setLikes] = useState<any[]>([]);
   const [acts, setActs] = useState<any[]>([]);
   const [openList, setOpenList] = useState<number | null>(null);
   const [tab, setTab] = useState("profile");
@@ -74,6 +76,7 @@ export default function Profile() {
     api("/me/watchlist").then(setW).catch(() => {});
     api("/me/favorites").then(setFavs).catch(() => {});
     api("/me/watched").then(setFilms).catch(() => {});
+    api("/me/likes").then(setLikes).catch(() => {});
     api("/me/activity").then(setActs).catch(() => {});
     loadLists();
   };
@@ -104,8 +107,9 @@ export default function Profile() {
   const addFav = (m: any) => {
     if (editFavs.length >= MAX_FAVS || editFavs.some((f) => f.id === m.id)) return;
     setEditFavs([...editFavs, m]);
+    sfx.play("add");
   };
-  const removeFav = (id: number) => setEditFavs(editFavs.filter((f) => f.id !== id));
+  const removeFav = (id: number) => { setEditFavs(editFavs.filter((f) => f.id !== id)); sfx.play("remove"); };
 
   const saveProfile = (e: FormEvent) => {
     e.preventDefault();
@@ -116,7 +120,7 @@ export default function Profile() {
         updateUser(res);
         return api("/me/favorites", { method: "PUT", body: { movie_ids: editFavs.map((f) => f.id) } });
       })
-      .then((saved) => { setFavs(saved); setIsEditing(false); api("/me").then(setMe).catch(() => {}); })
+      .then((saved) => { notify("Perfil atualizado"); setFavs(saved); setIsEditing(false); api("/me").then(setMe).catch(() => {}); })
       .catch((err) => setFormErr(err.message || "Não foi possível salvar"))
       .finally(() => setSaving(false));
   };
@@ -126,12 +130,12 @@ export default function Profile() {
     if (!listName.trim()) return;
     setListErr("");
     api("/me/lists", { method: "POST", body: { name: listName.trim(), description: listDesc.trim() } })
-      .then(() => { setListName(""); setListDesc(""); loadLists(); api("/me").then(setMe).catch(() => {}); })
+      .then(() => { notify("Lista criada", "ok", "add"); setListName(""); setListDesc(""); loadLists(); api("/me").then(setMe).catch(() => {}); })
       .catch((err) => setListErr(err.message || "Não foi possível criar a lista"));
   };
   const removeItem = (lid: number, mid: number) =>
     api(`/me/lists/${lid}/items/${mid}`, { method: "DELETE" })
-      .then(() => { notify("Filme removido da lista"); return loadLists(); })
+      .then(() => { notify("Filme removido da lista", "ok", "remove"); return loadLists(); })
       .catch((e) => notify(e.message || "Não foi possível remover", "err"));
   const deleteList = (l: any) => confirm({
     title: `Excluir a lista "${l.name}"?`, text: "A lista e seus filmes serão removidos. Essa ação não pode ser desfeita.",
@@ -229,7 +233,7 @@ export default function Profile() {
 
           {formErr && <p className="error" role="alert">{formErr}</p>}
           <div className="fm-row">
-            <button type="submit" className="btn" disabled={saving}>{saving ? "Salvando..." : "Salvar alterações"}</button>
+            <button type="submit" className="btn" disabled={saving} aria-busy={saving}>{saving ? "Salvando..." : "Salvar alterações"}</button>
             <button type="button" className="btn ghost" onClick={toggleEdit}>Cancelar</button>
           </div>
         </form>
@@ -294,12 +298,12 @@ export default function Profile() {
           )}
 
           {tab === "films" && (films.length ? <Row title="Filmes vistos" items={films} /> : <Empty title="Nenhum filme visto" text="Marque um filme como visto ou avalie para ele aparecer aqui." />)}
+          {tab === "likes" && (likes.length ? <Row title="Filmes curtidos" items={likes} /> : <Empty title="Nenhum filme curtido" text="Curta um filme na página dele para ele aparecer aqui." />)}
           {tab === "watchlist" && (watch.length ? <Row title="Watchlist" items={watch} /> : <Empty title="Watchlist vazia" text="Guarde aqui os filmes que você quer ver." />)}
 
           {tab === "lists" && cur && (
             <section className="block">
               <div className="list-detail-head">
-                <button type="button" className="btn ghost sm" onClick={() => setOpenList(null)}>← Voltar</button>
                 <div>
                   <h2 className="sec">{cur.name}</h2>
                   {cur.description && <p className="muted small">{cur.description}</p>}
@@ -345,7 +349,7 @@ export default function Profile() {
                         <span className="muted small">{l.items?.length || 0} filmes</span>
                         <span className="list-actions">
                           <button type="button" className="btn sm" onClick={() => { setListErr(""); setOpenList(l.id); }}>Abrir</button>
-                          <button type="button" className="btn ghost sm" onClick={() => deleteList(l)} aria-label={`Excluir lista ${l.name}`}>Excluir</button>
+                          <button type="button" className="btn ghost sm" data-sfx="none" onClick={() => deleteList(l)} aria-label={`Excluir lista ${l.name}`}>Excluir</button>
                         </span>
                       </div>
                     </article>
@@ -358,7 +362,6 @@ export default function Profile() {
 
         {showSide && (
           <aside className="pf-side">
-            <SessionCard />
             <section className="pf-card">
               <h3>Watchlist <span>{watch.length}</span></h3>
               {watch.length ? <div className="mini-grid">{watch.slice(0, 4).map((m) => <Poster key={m.id} m={m} />)}</div> : <p className="muted small">Nada na watchlist.</p>}
@@ -387,6 +390,8 @@ export default function Profile() {
                 {ratings.length === 0 && <li><span className="muted small">Nenhum registro no diário.</span></li>}
               </ul>
             </section>
+
+            <SessionInfo />
           </aside>
         )}
       </div>

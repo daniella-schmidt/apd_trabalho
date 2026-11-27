@@ -111,8 +111,8 @@ export default function Films() {
         </div>
       ) : items.length ? (
         <>
-          <p className="muted small" role="status">{items.length} {items.length === 1 ? "filme encontrado" : "filmes encontrados"}</p>
-          <div className="grid">{items.map((m) => <Poster key={m.id} m={m} />)}</div>
+          <p className="results-count muted small" role="status">{items.length} {items.length === 1 ? "filme" : "filmes"}</p>
+          <div className="grid">{items.map((m, i) => <Poster key={m.id} m={m} index={i} />)}</div>
         </>
       ) : !err ? (
         <div className="empty">

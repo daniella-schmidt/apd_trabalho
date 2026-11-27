@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import { BarChart, Card, Donut, HBar, Heatmap, LineChart, Scatter } from "../components/Charts";
 import { useConfirm, useToast } from "../components/Feedback";
-import SessionCard from "../components/SessionCard";
 
 const TABS = [
   { k: "dashboard", t: "Dashboard" },
@@ -27,15 +26,6 @@ const fmt = (v: any) => {
   if (typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v))
     return new Date(/Z|[+-]\d\d:\d\d$/.test(v) ? v : v + "Z").toLocaleString("pt-BR");
   return typeof v === "object" ? JSON.stringify(v) : String(v);
-};
-
-// Rótulos amigáveis para as colunas das tabelas (a API mantém os nomes dos campos)
-const LABELS: Record<string, string> = {
-  id: "ID", quando: "Data/hora", usuario: "Usuário", acao: "Operação", recurso: "Recurso",
-  recurso_id: "ID do recurso", resultado: "Resultado", detalhes: "Detalhes", status: "Status",
-  ip: "IP", navegador: "Navegador", username: "Usuário", email: "E-mail", role: "Perfil",
-  active: "Ativo", bio: "Bio", avatar_url: "Avatar", created_at: "Criado em", name: "Nome",
-  owner: "Dono", items: "Filmes", kind: "Tipo", user: "Usuário",
 };
 
 const toCsv = (rows: any[]) => {
@@ -79,6 +69,7 @@ function Dashboard({ d }: { d: any }) {
           <Kpi label="Novas avaliações" value={p.new_ratings} />
           <Kpi label="Usuários ativos" value={p.active_users} />
           <Kpi label="Logins" value={p.logins_ok} />
+          <Kpi label="Falhas de login" value={p.logins_failed} sub={`${failRate}% dos logins`} warn={failRate >= 30} />
         </div>
       </div>
 
@@ -106,7 +97,19 @@ function Dashboard({ d }: { d: any }) {
           <Card title="Filmes mais avaliados"><HBar data={d.top_movies} /></Card>
           <Card title="Gêneros mais avaliados"><HBar color="#967AA1" data={d.top_genres} /></Card>
           
-          {/* O SEGREDO ESTÁ AQUI: Adicionado o "wide" para ocupar a tela toda */}
+          <Card title="Usuários mais ativos"><HBar color="#967AA1" data={d.top_users} /></Card>
+          <Card title="Avaliações x nota média" sub="Cada ponto é um filme">
+            <Scatter points={d.scatter} xTitle="Nº de avaliações" yTitle="Nota média" />
+          </Card>
+
+          <Card title="Falhas de login por IP" sub="Possível força bruta">
+            <HBar color="#9B1C31" data={d.failed_by_ip} />
+          </Card>
+          <Card title="Falhas de login por conta" sub="Contas mais atacadas">
+            <HBar color="#9B1C31" data={d.failed_by_user} />
+          </Card>
+
+          {/* "wide": o mapa de calor ocupa a largura toda */}
           <Card title="Horários de atividade" sub="Dia da semana x hora" wide>
             <Heatmap matrix={d.heatmap} rows={WEEK} />
           </Card>
@@ -124,10 +127,9 @@ export default function Admin() {
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
-  const [limite, setLimite] = useState(100); // quantidade de registros da auditoria (25, 50, 100 ou 250)
   const [days, setDays] = useState(30);
   
-  const key = `${tab}|${status}|${days}|${limite}`;
+  const key = `${tab}|${status}|${days}`;
   const data = res && res.k === key ? res.d : null;
 
   const url = () => {
@@ -136,7 +138,7 @@ export default function Admin() {
       case "dashboard": return `/admin/analytics?days=${days}&tz=${new Date().getTimezoneOffset()}`;
       case "logins": return `/admin/logins?status=${status}&q=${e}`;
       case "users": return `/admin/users?q=${e}`;
-      case "logs": return `/auditoria?acao=${e}&limite=${limite}`; // exige o scope auditoria:read
+      case "logs": return `/auditoria?action=${e}`; // GET /auditoria exige o escopo auditoria:read
       case "lists": return "/admin/lists";
       default: return "/admin/activity";
     }
@@ -148,7 +150,7 @@ export default function Admin() {
     return api(url()).then((d) => setRes({ k, d })).catch((e) => { setRes(null); setErr(e.message || "Erro ao carregar"); });
   };
   
-  useEffect(() => { load(); }, [tab, days, status, limite]);
+  useEffect(() => { load(); }, [tab, days, status]);
 
   const patch = (id: number, body: any, ok: string) => api(`/admin/users/${id}`, { method: "PATCH", body })
     .then(() => { notify(ok); return load(); })
@@ -192,7 +194,7 @@ export default function Admin() {
   };
 
   const hasSearch = tab === "users" || tab === "logs" || tab === "logins";
-  const placeholder = { users: "Buscar usuário ou e-mail", logs: "Filtrar por ação", logins: "Buscar usuário ou IP" }[tab as string];
+  const placeholder = { users: "Buscar usuário ou e-mail", logs: "Filtrar por ação (ex.: auth., rating., list.)", logins: "Buscar usuário ou IP" }[tab as string];
   const hidden = ["movie"];
 
   return (
@@ -205,7 +207,8 @@ export default function Admin() {
           {TABS.map((t) => (
             <button 
               key={t.k} 
-              className={t.k === tab ? "active" : ""} 
+              className={t.k === tab ? "active" : ""}
+              aria-current={t.k === tab ? "page" : undefined}
               onClick={() => { setQ(""); setStatus("all"); setTab(t.k); }}
             >
               {t.t}
@@ -213,7 +216,6 @@ export default function Admin() {
           ))}
         </nav>
         <div className="adm-footer">
-          <SessionCard className="adm-session" />
           <Link to="/" className="adm-back">Voltar ao site</Link>
         </div>
       </aside>
@@ -240,13 +242,6 @@ export default function Admin() {
                 ))}
               </div>
             )}
-            {tab === "logs" && (
-              <label className="adm-limit">Registros
-                <select value={limite} onChange={(e) => setLimite(Number(e.target.value))}>
-                  {[25, 50, 100, 250].map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </label>
-            )}
             <button className="btn-outline" onClick={() => load()}>Atualizar</button>
             {tab !== "dashboard" && Array.isArray(data) && data.length > 0 && (
               <button className="btn-outline" onClick={exportCsv}>Exportar CSV</button>
@@ -264,7 +259,7 @@ export default function Admin() {
         {err ? (
           <div className="adm-error">{err}</div>
         ) : !data ? (
-          <div className="adm-loading">Carregando dados...</div>
+          <div className="adm-loading" role="status"><span className="spinner" aria-hidden="true" />Carregando dados...</div>
         ) : tab === "dashboard" ? (
           <Dashboard d={data} />
         ) : data.length === 0 ? (
@@ -274,7 +269,7 @@ export default function Admin() {
             <table className="adm-table">
               <thead>
                 <tr>
-                  {Object.keys(data[0]).filter((k) => !hidden.includes(k)).map((k) => <th key={k}>{LABELS[k] ?? k}</th>)}
+                  {Object.keys(data[0]).filter((k) => !hidden.includes(k)).map((k) => <th key={k}>{k}</th>)}
                   <th className="actions-col">Ações</th>
                 </tr>
               </thead>
@@ -283,7 +278,7 @@ export default function Admin() {
                   <tr key={r.id ?? i}>
                     {Object.entries(r).filter(([k]) => !hidden.includes(k)).map(([k, v]: any) => (
                       <td key={k}>
-                        {k === "status" || k === "resultado" ? (
+                        {k === "status" ? (
                           <span className={`badge ${v === "sucesso" ? "ok" : "fail"}`}>{v}</span>
                         ) : (
                           fmt(v)

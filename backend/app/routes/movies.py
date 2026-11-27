@@ -76,6 +76,8 @@ def detail(mid):
                 raise
     
     out = m.to_dict()
+    out["release_date"] = m.release_date
+    out["released"] = bool(m.release_date) and m.release_date <= utcnow().date().isoformat()
     u = optional_user()
     if u:
         # Pega a avaliação mais recente do diário
